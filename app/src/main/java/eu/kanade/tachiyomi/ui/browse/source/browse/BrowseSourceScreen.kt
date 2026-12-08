@@ -65,10 +65,11 @@ import tachiyomi.source.local.LocalSource
 fun BrowseSourceScreen(
     sourceId: Long,
     listingQuery: String?,
+    isGenre: Boolean = false,
 ) {
     val viewModel =
         assistedMetroViewModel<BrowseSourceViewModel, BrowseSourceViewModel.Factory> {
-            create(sourceId = sourceId, listingQuery = listingQuery)
+            create(sourceId = sourceId, listingQuery = listingQuery, isGenre = isGenre)
         }
     val state by viewModel.state.collectAsState()
 
@@ -142,24 +143,6 @@ fun BrowseSourceScreen(
                         .padding(horizontal = MaterialTheme.padding.small),
                     horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
                 ) {
-                    FilterChip(
-                        selected = state.listing == Listing.Popular,
-                        onClick = {
-                            viewModel.resetFilters()
-                            viewModel.setListing(Listing.Popular)
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = MaterialSymbols.RoundedFilled.Favorite,
-                                contentDescription = null,
-                                modifier = Modifier
-                                    .size(FilterChipDefaults.IconSize),
-                            )
-                        },
-                        label = {
-                            Text(text = stringResource(MR.strings.popular))
-                        },
-                    )
                     if (source.supportsLatest) {
                         FilterChip(
                             selected = state.listing == Listing.Latest,
@@ -180,6 +163,24 @@ fun BrowseSourceScreen(
                             },
                         )
                     }
+                    FilterChip(
+                        selected = state.listing == Listing.Popular,
+                        onClick = {
+                            viewModel.resetFilters()
+                            viewModel.setListing(Listing.Popular)
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = MaterialSymbols.RoundedFilled.Favorite,
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .size(FilterChipDefaults.IconSize),
+                            )
+                        },
+                        label = {
+                            Text(text = stringResource(MR.strings.popular))
+                        },
+                    )
                     if (state.filters.isNotEmpty()) {
                         FilterChip(
                             selected = state.listing is Listing.Search,

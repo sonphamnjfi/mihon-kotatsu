@@ -30,17 +30,26 @@ internal class DownloadPageLoader(
 
     override suspend fun getPages(): List<ReaderPage> {
         val dbChapter = chapter.chapter
-        val chapterPath = downloadProvider.findChapterDir(
-            dbChapter.name,
-            dbChapter.scanlator,
-            dbChapter.url,
-            manga.title,
-            source,
-        )
-        return if (chapterPath?.isFile == true) {
-            getPagesFromArchive(chapterPath)
-        } else {
-            getPagesFromDirectory()
+        return when (
+            val chapterDownload = downloadProvider.findChapterDownload(
+                chapterName = dbChapter.name,
+                chapterScanlator = dbChapter.scanlator,
+                chapterUrl = dbChapter.url,
+                mangaTitle = manga.title,
+                source = source,
+                author = manga.author,
+                artist = manga.artist,
+            )
+        ) {
+            is DownloadProvider.ChapterDownload.MergedArchive -> {
+                getPagesFromArchive(chapterDownload.archiveFile, "${chapterDownload.chapterEntryDir}/")
+            }
+            is DownloadProvider.ChapterDownload.LegacyFile -> {
+                getPagesFromArchive(chapterDownload.file)
+            }
+            is DownloadProvider.ChapterDownload.LegacyDir, null -> {
+                getPagesFromDirectory()
+            }
         }
     }
 
@@ -49,8 +58,8 @@ internal class DownloadPageLoader(
         archivePageLoader?.recycle()
     }
 
-    private suspend fun getPagesFromArchive(file: UniFile): List<ReaderPage> {
-        val loader = ArchivePageLoader(file.archiveReader(context)).also { archivePageLoader = it }
+    private suspend fun getPagesFromArchive(file: UniFile, entryDirPrefix: String? = null): List<ReaderPage> {
+        val loader = ArchivePageLoader(file.archiveReader(context), entryDirPrefix).also { archivePageLoader = it }
         return loader.getPages()
     }
 

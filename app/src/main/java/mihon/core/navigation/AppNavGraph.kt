@@ -81,7 +81,7 @@ fun EntryProviderScope<NavKey>.appEntries() {
     }
 
     entry<GlobalSearchRoute> { route ->
-        GlobalSearchScreen(route.searchQuery, route.extensionFilter)
+        GlobalSearchScreen(route.searchQuery, route.extensionFilter, route.searchAllSources)
     }
 
     entry<UpcomingRoute> {
@@ -90,7 +90,7 @@ fun EntryProviderScope<NavKey>.appEntries() {
 
     entry<BrowseSourceRoute> { route ->
         LocalAssistContentManager.current.Provide(route) {
-            BrowseSourceScreen(route.sourceId, route.listingQuery)
+            BrowseSourceScreen(route.sourceId, route.listingQuery, route.isGenre)
         }
     }
     entry<ExtensionDetailsRoute> { route ->

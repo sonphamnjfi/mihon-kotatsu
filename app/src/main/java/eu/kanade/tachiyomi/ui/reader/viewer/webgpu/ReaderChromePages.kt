@@ -206,6 +206,8 @@ class TransitionPage(
             chapterUrl = chapter.url,
             mangaTitle = manga.title,
             source = source,
+            mangaAuthor = manga.author,
+            mangaArtist = manga.artist,
         )
     }
 }

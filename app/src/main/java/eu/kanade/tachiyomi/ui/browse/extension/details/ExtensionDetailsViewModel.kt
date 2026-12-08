@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import logcat.LogPriority
+import mihon.domain.extension.model.ContentWarning
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import tachiyomi.core.common.util.system.logcat
 import kotlin.time.Duration.Companion.seconds
@@ -63,8 +64,11 @@ class ExtensionDetailsViewModel(
             if (extension == null) return@flatMapLatest flowOf(State.Uninstalled)
             combine(
                 subscribeToSources(extension),
-                preferences.incognitoExtensions.changes().map { pkgName in it }.distinctUntilChanged(),
-            ) { sources, isIncognito ->
+                preferences.incognitoExtensions.changes(),
+                preferences.incognitoExcludedExtensions.changes(),
+            ) { sources, incognitoExtensions, excludedExtensions ->
+                val isIncognito = pkgName in incognitoExtensions ||
+                    (extension.contentWarning == ContentWarning.NSFW && pkgName !in excludedExtensions)
                 State.Success(extension = extension, isIncognito = isIncognito, sources = sources)
             }
         }

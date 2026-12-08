@@ -205,12 +205,12 @@ class LibraryPreferences(
 
     val swipeToStartAction: Preference<ChapterSwipeAction> = preferenceStore.getEnum(
         "pref_chapter_swipe_end_action",
-        ChapterSwipeAction.ToggleBookmark,
+        ChapterSwipeAction.Disabled,
     )
 
     val swipeToEndAction: Preference<ChapterSwipeAction> = preferenceStore.getEnum(
         "pref_chapter_swipe_start_action",
-        ChapterSwipeAction.ToggleRead,
+        ChapterSwipeAction.Disabled,
     )
 
     val updateMangaTitles: Preference<Boolean> = preferenceStore.getBoolean("pref_update_library_manga_titles", false)

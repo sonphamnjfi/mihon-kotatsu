@@ -36,6 +36,11 @@ class SourcePreferences(
 
     val incognitoExtensions: Preference<Set<String>> = preferenceStore.getStringSet("incognito_extensions", emptySet())
 
+    val incognitoExcludedExtensions: Preference<Set<String>> = preferenceStore.getStringSet(
+        "incognito_excluded_extensions",
+        emptySet(),
+    )
+
     val pinnedSources: Preference<Set<String>> = preferenceStore.getStringSet("pinned_catalogues", emptySet())
 
     val lastUsedSource: Preference<Long> = preferenceStore.getLong(

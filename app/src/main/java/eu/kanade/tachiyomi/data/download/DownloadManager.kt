@@ -226,8 +226,18 @@ class DownloadManager(
         chapterUrl: String,
         mangaTitle: String,
         source: Source,
+        mangaAuthor: String? = null,
+        mangaArtist: String? = null,
     ): Boolean {
-        return provider.findChapterDir(chapterName, chapterScanlator, chapterUrl, mangaTitle, source) != null
+        return provider.findChapterDownload(
+            chapterName = chapterName,
+            chapterScanlator = chapterScanlator,
+            chapterUrl = chapterUrl,
+            mangaTitle = mangaTitle,
+            source = source,
+            author = mangaAuthor,
+            artist = mangaArtist,
+        ) != null
     }
 
     /**
@@ -275,19 +285,45 @@ class DownloadManager(
 
             downloader.dequeue(filteredChapters)
 
+            val archiveParentDir = provider.findMangaArchive(
+                mangaTitle = manga.title,
+                source = source,
+                author = manga.author,
+                artist = manga.artist,
+            )?.parentFile
+            val archiveDeleted = provider.removeChaptersFromArchive(filteredChapters, manga, source)
+
             val (mangaDir, chapterDirs) = provider.findChapterDirs(filteredChapters, manga, source)
             chapterDirs.forEach { it.delete() }
             cache.removeChapters(filteredChapters, manga)
 
-            // Delete manga directory if empty
-            if (mangaDir?.listFiles()?.isEmpty() == true) {
-                deleteManga(manga, source, removeQueued = false)
+            // Delete legacy manga directory if empty
+            val hasLegacyMangaDir = if (mangaDir != null) {
+                if (mangaDir.listFiles()?.isEmpty() == true) {
+                    mangaDir.delete()
+                    false
+                } else {
+                    true
+                }
+            } else {
+                false
+            }
+
+            if (archiveDeleted && !hasLegacyMangaDir) {
+                cache.removeManga(manga)
+                if (provider.isAuthorGroupedSource(source)) {
+                    provider.deleteDirIfEmpty(archiveParentDir)
+                }
+                val sourceDir = provider.findSourceDir(source)
+                if (provider.deleteDirIfEmpty(sourceDir)) {
+                    cache.removeSource(source)
+                }
             }
         }
     }
 
     /**
-     * Deletes the directory of a downloaded manga.
+     * Deletes the archive/directory of a downloaded manga.
      *
      * @param manga the manga to delete.
      * @param source the source of the manga.
@@ -298,13 +334,19 @@ class DownloadManager(
             if (removeQueued) {
                 downloader.removeFromQueue(manga)
             }
+            val archiveFile = provider.findMangaArchive(manga.title, source, manga.author, manga.artist)
+            val archiveParentDir = archiveFile?.parentFile
+            archiveFile?.delete()
             provider.findMangaDir(manga.title, source)?.delete()
             cache.removeManga(manga)
 
+            if (provider.isAuthorGroupedSource(source)) {
+                provider.deleteDirIfEmpty(archiveParentDir)
+            }
+
             // Delete source directory if empty
             val sourceDir = provider.findSourceDir(source)
-            if (sourceDir?.listFiles()?.isEmpty() == true) {
-                sourceDir.delete()
+            if (provider.deleteDirIfEmpty(sourceDir)) {
                 cache.removeSource(source)
             }
         }
@@ -365,6 +407,25 @@ class DownloadManager(
      */
     suspend fun renameManga(manga: Manga, newTitle: String) = withContext(Dispatchers.IO) {
         val source = sourceManager.getOrStub(manga.source)
+        val oldArchive = provider.findMangaArchive(manga.title, source, manga.author, manga.artist)
+        val newArchiveName = provider.getMangaArchiveFileName(newTitle)
+
+        if (oldArchive != null && oldArchive.name != newArchiveName) {
+            downloader.removeFromQueue(manga)
+            val capitalizationChanged = oldArchive.name.equals(newArchiveName, ignoreCase = true)
+            if (capitalizationChanged) {
+                val tempName = newArchiveName + Downloader.TMP_DIR_SUFFIX
+                if (!oldArchive.renameTo(tempName)) {
+                    logcat(LogPriority.ERROR) { "Failed to rename manga archive: ${oldArchive.name}" }
+                }
+            }
+            if (oldArchive.renameTo(newArchiveName)) {
+                cache.renameManga(manga, oldArchive, newTitle)
+            } else {
+                logcat(LogPriority.ERROR) { "Failed to rename manga archive: ${oldArchive.name}" }
+            }
+        }
+
         val oldFolder = provider.findMangaDir(manga.title, source) ?: return@withContext
         val newName = provider.getMangaDirName(newTitle)
 
@@ -399,20 +460,24 @@ class DownloadManager(
      */
     suspend fun renameChapter(source: Source, manga: Manga, oldChapter: Chapter, newChapter: Chapter) =
         withContext(Dispatchers.IO) {
-            val oldNames = provider.getValidChapterDirNames(oldChapter.name, oldChapter.scanlator, oldChapter.url)
-            val mangaDir = provider.getMangaDir(manga.title, source).getOrElse { e ->
-                logcat(LogPriority.ERROR, e) {
-                    "Manga download folder doesn't exist. Skipping renaming after source sync"
+            val newDirName = provider.getChapterDirName(newChapter.name, newChapter.scanlator, newChapter.url)
+            if (provider.renameChapterInArchive(manga, source, oldChapter, newDirName)) {
+                cache.removeChapter(oldChapter, manga)
+                provider.findMangaArchive(manga.title, source, manga.author, manga.artist)?.let { archive ->
+                    cache.addChapter(newDirName, archive, manga)
                 }
                 return@withContext
             }
+
+            val oldNames = provider.getValidChapterDirNames(oldChapter.name, oldChapter.scanlator, oldChapter.url)
+            val mangaDir = provider.findMangaDir(manga.title, source) ?: return@withContext
 
             // Assume there's only 1 version of the chapter name formats present
             val oldDownload = oldNames.asSequence()
                 .mapNotNull { mangaDir.findFile(it) }
                 .firstOrNull() ?: return@withContext
 
-            var newName = provider.getChapterDirName(newChapter.name, newChapter.scanlator, newChapter.url)
+            var newName = newDirName
             if (oldDownload.isFile && oldDownload.extension == "cbz") {
                 newName += ".cbz"
             }

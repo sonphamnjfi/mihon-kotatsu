@@ -36,6 +36,7 @@ data class TrackInfoDialogRoute(
 data class GlobalSearchRoute(
     val searchQuery: String = "",
     val extensionFilter: String? = null,
+    val searchAllSources: Boolean = false,
 ) : NavKey
 
 @Serializable
@@ -45,6 +46,7 @@ data object UpcomingRoute : NavKey
 data class BrowseSourceRoute(
     val sourceId: Long,
     val listingQuery: String?,
+    val isGenre: Boolean = false,
 ) : NavKey
 
 @Serializable

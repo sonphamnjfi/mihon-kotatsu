@@ -1119,4 +1119,6 @@
     <string name="kotatsu_preview_pages_empty">No preview images available</string>
     <string name="kotatsu_preview_pages_error">Failed to load preview images</string>
     <string name="kotatsu_preview_retry">Retry</string>
+    <string name="kotatsu_search_local">Local search</string>
+    <string name="kotatsu_search_global">Global search</string>
 </resources>

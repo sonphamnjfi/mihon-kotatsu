@@ -110,8 +110,6 @@ fun MangaScreen(
         snackbarHostState = viewModel.snackbarHostState,
         nextUpdate = successState.manga.expectedNextUpdate,
         isTabletUi = isTabletUi(),
-        chapterSwipeStartAction = viewModel.chapterSwipeStartAction,
-        chapterSwipeEndAction = viewModel.chapterSwipeEndAction,
         navigateUp = navigator::pop,
         onChapterClicked = { openChapter(context, it) },
         onPreviewPageClicked = { chapter, pageIndex -> openChapter(context, chapter, pageIndex) },
@@ -153,11 +151,24 @@ fun MangaScreen(
                 )
             }
         },
-        onTagSearch = { performGenreSearch(navigator, resultEventBus, it, viewModel.source!!) },
+        onTagSearch = { tag, global ->
+            if (global) {
+                navigator.push(GlobalSearchRoute(tag, searchAllSources = true))
+            } else {
+                performLocalSourceSearch(navigator, resultEventBus, tag, successState.source, isGenre = true)
+            }
+        },
         onFilterButtonClicked = viewModel::showSettingsDialog,
         onRefresh = viewModel::fetchAllFromSource,
         onContinueReading = { continueReading(context, viewModel.getNextUnreadChapter()) },
         onSearch = { query, global -> performSearch(navigator, resultEventBus, query, global) },
+        onAuthorSearch = { author, global ->
+            if (global) {
+                navigator.push(GlobalSearchRoute(author, searchAllSources = true))
+            } else {
+                performLocalSourceSearch(navigator, resultEventBus, author, successState.source, isGenre = false)
+            }
+        },
         onCoverClicked = viewModel::showCoverDialog,
         onShareClicked = { shareManga(context, viewModel.manga, viewModel.source) }.takeIf { isHttpSource },
         onDownloadActionClicked = viewModel::runDownloadAction.takeIf { !successState.source.isLocalOrStub() },
@@ -172,7 +183,6 @@ fun MangaScreen(
         onMultiMarkAsReadClicked = viewModel::markChaptersRead,
         onMarkPreviousAsReadClicked = viewModel::markPreviousChapterRead,
         onMultiDeleteClicked = viewModel::showDeleteChapterDialog,
-        onChapterSwipe = viewModel::chapterSwipe,
         onChapterSelected = viewModel::toggleSelection,
         onAllChapterSelected = viewModel::toggleAllSelection,
         onInvertSelection = viewModel::invertSelection,
@@ -344,7 +354,7 @@ private fun performSearch(
     global: Boolean,
 ) {
     if (global) {
-        navigator.push(GlobalSearchRoute(query))
+        navigator.push(GlobalSearchRoute(query, searchAllSources = true))
         return
     }
 
@@ -361,21 +371,27 @@ private fun performSearch(
 }
 
 /**
- * Performs a genre search using the provided genre name.
- *
- * @param genreName the search genre to the parent controller
+ * Performs a local search inside the manga's own source website.
  */
-private fun performGenreSearch(
+private fun performLocalSourceSearch(
     navigator: Navigator,
     resultEventBus: ResultEventBus,
-    genreName: String,
+    query: String,
     source: Source,
+    isGenre: Boolean,
 ) {
-    if (navigator.previous is BrowseSourceRoute && source is HttpSource) {
+    val previous = navigator.previous
+    if (previous is BrowseSourceRoute && previous.sourceId == source.id) {
         navigator.pop()
-        resultEventBus.sendResult(BrowseSearchEvent(genreName, genre = true))
+        resultEventBus.sendResult(BrowseSearchEvent(query, genre = isGenre && source is HttpSource))
     } else {
-        performSearch(navigator, resultEventBus, genreName, global = false)
+        navigator.push(
+            BrowseSourceRoute(
+                sourceId = source.id,
+                listingQuery = query,
+                isGenre = isGenre && source is HttpSource,
+            ),
+        )
     }
 }
 

@@ -22,7 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.DropdownMenuItem
@@ -120,6 +120,7 @@ fun MangaInfoBox(
     isStubSource: Boolean,
     onCoverClick: () -> Unit,
     doSearch: (query: String, global: Boolean) -> Unit,
+    onAuthorSearch: (query: String, global: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier) {
@@ -158,6 +159,7 @@ fun MangaInfoBox(
                     isStubSource = isStubSource,
                     onCoverClick = onCoverClick,
                     doSearch = doSearch,
+                    onAuthorSearch = onAuthorSearch,
                 )
             } else {
                 MangaAndSourceTitlesLarge(
@@ -168,6 +170,7 @@ fun MangaInfoBox(
                     isStubSource = isStubSource,
                     onCoverClick = onCoverClick,
                     doSearch = doSearch,
+                    onAuthorSearch = onAuthorSearch,
                 )
             }
         }
@@ -254,7 +257,7 @@ fun ExpandableMangaDescription(
     description: String?,
     tagsProvider: () -> List<String>?,
     notes: String,
-    onTagSearch: (String) -> Unit,
+    onTagSearch: (tag: String, global: Boolean) -> Unit,
     onCopyTagToClipboard: (tag: String) -> Unit,
     onEditNotes: () -> Unit,
     modifier: Modifier = Modifier,
@@ -285,41 +288,27 @@ fun ExpandableMangaDescription(
                     .animateContentSize(animationSpec = spring())
                     .fillMaxWidth(),
             ) {
-                var showMenu by remember { mutableStateOf(false) }
-                var tagSelected by remember { mutableStateOf("") }
-                DropdownMenu(
-                    expanded = showMenu,
-                    onDismissRequest = { showMenu = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(text = stringResource(MR.strings.action_search)) },
-                        onClick = {
-                            onTagSearch(tagSelected)
-                            showMenu = false
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(text = stringResource(MR.strings.action_copy_to_clipboard)) },
-                        onClick = {
-                            onCopyTagToClipboard(tagSelected)
-                            showMenu = false
-                        },
-                    )
-                }
+                var selectedTagIndex by remember(tags) { mutableStateOf<Int?>(null) }
                 if (expanded) {
                     FlowRow(
                         modifier = Modifier.padding(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
                     ) {
-                        tags.forEach {
-                            TagsChip(
-                                modifier = DefaultTagChipModifier,
-                                text = it,
-                                onClick = {
-                                    tagSelected = it
-                                    showMenu = true
-                                },
-                            )
+                        tags.forEachIndexed { index, tag ->
+                            Box {
+                                TagsChip(
+                                    modifier = DefaultTagChipModifier,
+                                    text = tag,
+                                    onClick = { selectedTagIndex = index },
+                                )
+                                SearchCopyDropdownMenu(
+                                    expanded = selectedTagIndex == index,
+                                    onDismissRequest = { selectedTagIndex = null },
+                                    onLocalSearch = { onTagSearch(tag, false) },
+                                    onGlobalSearch = { onTagSearch(tag, true) },
+                                    onCopy = { onCopyTagToClipboard(tag) },
+                                )
+                            }
                         }
                     }
                 } else {
@@ -327,20 +316,62 @@ fun ExpandableMangaDescription(
                         contentPadding = PaddingValues(horizontal = MaterialTheme.padding.medium),
                         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
                     ) {
-                        items(items = tags) {
-                            TagsChip(
-                                modifier = DefaultTagChipModifier,
-                                text = it,
-                                onClick = {
-                                    tagSelected = it
-                                    showMenu = true
-                                },
-                            )
+                        itemsIndexed(items = tags) { index, tag ->
+                            Box {
+                                TagsChip(
+                                    modifier = DefaultTagChipModifier,
+                                    text = tag,
+                                    onClick = { selectedTagIndex = index },
+                                )
+                                SearchCopyDropdownMenu(
+                                    expanded = selectedTagIndex == index,
+                                    onDismissRequest = { selectedTagIndex = null },
+                                    onLocalSearch = { onTagSearch(tag, false) },
+                                    onGlobalSearch = { onTagSearch(tag, true) },
+                                    onCopy = { onCopyTagToClipboard(tag) },
+                                )
+                            }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SearchCopyDropdownMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    onLocalSearch: () -> Unit,
+    onGlobalSearch: () -> Unit,
+    onCopy: () -> Unit,
+) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+    ) {
+        DropdownMenuItem(
+            text = { Text(text = stringResource(MR.strings.kotatsu_search_local)) },
+            onClick = {
+                onLocalSearch()
+                onDismissRequest()
+            },
+        )
+        DropdownMenuItem(
+            text = { Text(text = stringResource(MR.strings.kotatsu_search_global)) },
+            onClick = {
+                onGlobalSearch()
+                onDismissRequest()
+            },
+        )
+        DropdownMenuItem(
+            text = { Text(text = stringResource(MR.strings.action_copy_to_clipboard)) },
+            onClick = {
+                onCopy()
+                onDismissRequest()
+            },
+        )
     }
 }
 
@@ -353,6 +384,7 @@ private fun MangaAndSourceTitlesLarge(
     isStubSource: Boolean,
     onCoverClick: () -> Unit,
     doSearch: (query: String, global: Boolean) -> Unit,
+    onAuthorSearch: (query: String, global: Boolean) -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -379,6 +411,7 @@ private fun MangaAndSourceTitlesLarge(
             sourceName = sourceName,
             isStubSource = isStubSource,
             doSearch = doSearch,
+            onAuthorSearch = onAuthorSearch,
             textAlign = TextAlign.Center,
         )
     }
@@ -393,6 +426,7 @@ private fun MangaAndSourceTitlesSmall(
     isStubSource: Boolean,
     onCoverClick: () -> Unit,
     doSearch: (query: String, global: Boolean) -> Unit,
+    onAuthorSearch: (query: String, global: Boolean) -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -424,6 +458,7 @@ private fun MangaAndSourceTitlesSmall(
                 sourceName = sourceName,
                 isStubSource = isStubSource,
                 doSearch = doSearch,
+                onAuthorSearch = onAuthorSearch,
             )
         }
     }
@@ -439,6 +474,7 @@ private fun ColumnScope.MangaContentInfo(
     sourceName: String,
     isStubSource: Boolean,
     doSearch: (query: String, global: Boolean) -> Unit,
+    onAuthorSearch: (query: String, global: Boolean) -> Unit,
     textAlign: TextAlign? = LocalTextStyle.current.textAlign,
 ) {
     val context = LocalContext.current
@@ -471,24 +507,40 @@ private fun ColumnScope.MangaContentInfo(
             contentDescription = null,
             modifier = Modifier.size(16.dp),
         )
-        Text(
-            text = author?.takeIf { it.isNotBlank() }
-                ?: stringResource(MR.strings.unknown_author),
-            style = MaterialTheme.typography.titleSmall,
-            modifier = Modifier
-                .clickableNoIndication(
-                    onLongClick = {
-                        if (!author.isNullOrBlank()) {
-                            context.copyToClipboard(
-                                author,
-                                author,
-                            )
-                        }
-                    },
-                    onClick = { if (!author.isNullOrBlank()) doSearch(author, true) },
-                ),
-            textAlign = textAlign,
-        )
+        Box {
+            var showAuthorMenu by remember { mutableStateOf(false) }
+            Text(
+                text = author?.takeIf { it.isNotBlank() }
+                    ?: stringResource(MR.strings.unknown_author),
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier
+                    .clickableNoIndication(
+                        onLongClick = {
+                            if (!author.isNullOrBlank()) {
+                                context.copyToClipboard(
+                                    author,
+                                    author,
+                                )
+                            }
+                        },
+                        onClick = {
+                            if (!author.isNullOrBlank()) {
+                                showAuthorMenu = true
+                            }
+                        },
+                    ),
+                textAlign = textAlign,
+            )
+            if (!author.isNullOrBlank()) {
+                SearchCopyDropdownMenu(
+                    expanded = showAuthorMenu,
+                    onDismissRequest = { showAuthorMenu = false },
+                    onLocalSearch = { onAuthorSearch(author, false) },
+                    onGlobalSearch = { onAuthorSearch(author, true) },
+                    onCopy = { context.copyToClipboard(author, author) },
+                )
+            }
+        }
     }
 
     if (!artist.isNullOrBlank() && author != artist) {
@@ -502,16 +554,26 @@ private fun ColumnScope.MangaContentInfo(
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
             )
-            Text(
-                text = artist,
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier
-                    .clickableNoIndication(
-                        onLongClick = { context.copyToClipboard(artist, artist) },
-                        onClick = { doSearch(artist, true) },
-                    ),
-                textAlign = textAlign,
-            )
+            Box {
+                var showArtistMenu by remember { mutableStateOf(false) }
+                Text(
+                    text = artist,
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier
+                        .clickableNoIndication(
+                            onLongClick = { context.copyToClipboard(artist, artist) },
+                            onClick = { showArtistMenu = true },
+                        ),
+                    textAlign = textAlign,
+                )
+                SearchCopyDropdownMenu(
+                    expanded = showArtistMenu,
+                    onDismissRequest = { showArtistMenu = false },
+                    onLocalSearch = { onAuthorSearch(artist, false) },
+                    onGlobalSearch = { onAuthorSearch(artist, true) },
+                    onCopy = { context.copyToClipboard(artist, artist) },
+                )
+            }
         }
     }
 

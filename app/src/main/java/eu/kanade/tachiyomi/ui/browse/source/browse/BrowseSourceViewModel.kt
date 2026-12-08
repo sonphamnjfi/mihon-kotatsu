@@ -66,6 +66,7 @@ import eu.kanade.tachiyomi.source.model.Filter as SourceModelFilter
 class BrowseSourceViewModel(
     @Assisted private val sourceId: Long,
     @Assisted listingQuery: String?,
+    @Assisted private val isGenre: Boolean,
     @AppCoroutineScope private val appScope: CoroutineScope,
     private val sourceManager: SourceManager,
     sourcePreferences: SourcePreferences,
@@ -89,7 +90,7 @@ class BrowseSourceViewModel(
     @ManualViewModelAssistedFactoryKey
     @ContributesIntoMap(AppScope::class)
     interface Factory : ManualViewModelAssistedFactory {
-        fun create(sourceId: Long, listingQuery: String?): BrowseSourceViewModel
+        fun create(sourceId: Long, listingQuery: String?, isGenre: Boolean): BrowseSourceViewModel
     }
 
     var displayMode by sourcePreferences.sourceDisplayMode.asState(viewModelScope)
@@ -99,20 +100,30 @@ class BrowseSourceViewModel(
     init {
         viewModelScope.launch(Dispatchers.IO) {
             val source = sourceManager.getOrStub(sourceId)
+            val defaultFilters = source.getFilterList()
 
             state.update {
-                var query: String? = null
                 var listing = it.listing
+                if (listing == Listing.Latest && !source.supportsLatest) {
+                    listing = Listing.Popular
+                }
 
+                var query: String? = null
                 if (listing is Listing.Search) {
-                    query = listing.query
-                    listing = Listing.Search(query, source.getFilterList())
+                    val searchQuery = listing.query
+                    if (isGenre && !searchQuery.isNullOrBlank()) {
+                        listing = buildGenreSearch(searchQuery, defaultFilters)
+                        query = listing.query
+                    } else {
+                        query = searchQuery
+                        listing = Listing.Search(query, defaultFilters)
+                    }
                 }
 
                 it.copy(
                     source = source,
                     listing = listing,
-                    filters = source.getFilterList(),
+                    filters = defaultFilters,
                     toolbarQuery = query,
                 )
             }
@@ -190,6 +201,18 @@ class BrowseSourceViewModel(
 
     fun searchGenre(genreName: String) {
         val defaultFilters = source?.getFilterList() ?: return
+        val listing = buildGenreSearch(genreName, defaultFilters)
+
+        state.update {
+            it.copy(
+                filters = defaultFilters,
+                listing = listing,
+                toolbarQuery = listing.query,
+            )
+        }
+    }
+
+    private fun buildGenreSearch(genreName: String, defaultFilters: FilterList): Listing.Search {
         var genreExists = false
 
         filter@ for (sourceFilter in defaultFilters) {
@@ -217,17 +240,10 @@ class BrowseSourceViewModel(
             }
         }
 
-        state.update {
-            val listing = if (genreExists) {
-                Listing.Search(query = null, filters = defaultFilters)
-            } else {
-                Listing.Search(query = genreName, filters = defaultFilters)
-            }
-            it.copy(
-                filters = defaultFilters,
-                listing = listing,
-                toolbarQuery = listing.query,
-            )
+        return if (genreExists) {
+            Listing.Search(query = null, filters = defaultFilters)
+        } else {
+            Listing.Search(query = genreName, filters = defaultFilters)
         }
     }
 

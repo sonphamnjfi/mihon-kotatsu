@@ -146,6 +146,20 @@ class ExtensionManager(
         }
     }
 
+    suspend fun getLoadedExtension(sourceId: Long): Extension.Loaded? {
+        return getLoadedExtensions().find { extension ->
+            extension.sources.any { it.id == sourceId }
+        }
+    }
+
+    fun getLoadedExtensionAsFlow(sourceId: Long): Flow<Extension.Loaded?> {
+        return loadedExtensionsFlow.map { extensions ->
+            extensions.find { extension ->
+                extension.sources.any { it.id == sourceId }
+            }
+        }
+    }
+
     private var availableExtensionsSourcesData: Map<Long, StubSource> = emptyMap()
 
     private fun setupAvailableExtensionsSourcesDataMap(extensions: List<Extension.Available>) {

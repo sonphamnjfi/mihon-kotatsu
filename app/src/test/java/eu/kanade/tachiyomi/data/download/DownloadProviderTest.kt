@@ -1,10 +1,14 @@
 package eu.kanade.tachiyomi.data.download
 
+import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.util.lang.Hash.md5
 import eu.kanade.tachiyomi.util.storage.DiskUtil
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
+import io.mockk.every
 import io.mockk.mockk
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
@@ -64,6 +68,43 @@ class DownloadProviderTest {
             provider.getChapterDirName("Chapter 1", null, URL)
         provider.getValidChapterDirNames("Chapter 1", scanlator, URL) shouldBe
             provider.getValidChapterDirNames("Chapter 1", null, URL)
+    }
+
+    @Test
+    fun `resolves author directory name with fallback to artist or NA`() {
+        val provider = provider(disallowNonAscii = false)
+
+        provider.getAuthorDirName("Author Name", "Artist Name") shouldBe "Author Name"
+        provider.getAuthorDirName("  ", "Artist Name") shouldBe "Artist Name"
+        provider.getAuthorDirName(null, null) shouldBe "NA"
+        provider.getAuthorDirName("", "   ") shouldBe "NA"
+        provider.getAuthorDirName("...", null) shouldBe "NA"
+    }
+
+    @Test
+    fun `detects nhentai and hitomi sources for author grouping`() {
+        val provider = provider(disallowNonAscii = false)
+
+        val nhentaiSource = mockk<Source>(relaxed = true) {
+            every { name } returns "NHentai"
+        }
+        val hitomiSource = mockk<HttpSource>(relaxed = true) {
+            every { name } returns "Hitomi"
+            every { baseUrl } returns "https://hitomi.la"
+        }
+        val otherHostHitomi = mockk<HttpSource>(relaxed = true) {
+            every { name } returns "Custom Source"
+            every { baseUrl } returns "https://hitomi.la"
+        }
+        val normalSource = mockk<HttpSource>(relaxed = true) {
+            every { name } returns "TruyenVN"
+            every { baseUrl } returns "https://truyenvn.example"
+        }
+
+        provider.isAuthorGroupedSource(nhentaiSource) shouldBe true
+        provider.isAuthorGroupedSource(hitomiSource) shouldBe true
+        provider.isAuthorGroupedSource(otherHostHitomi) shouldBe true
+        provider.isAuthorGroupedSource(normalSource) shouldBe false
     }
 
     companion object {

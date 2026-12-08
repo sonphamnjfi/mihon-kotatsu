@@ -12,5 +12,8 @@ class ToggleIncognito(
         preferences.incognitoExtensions.getAndSet {
             if (enable) it.plus(extensions) else it.minus(extensions)
         }
+        preferences.incognitoExcludedExtensions.getAndSet {
+            if (enable) it.minus(extensions) else it.plus(extensions)
+        }
     }
 }

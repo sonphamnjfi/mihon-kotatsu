@@ -508,11 +508,13 @@ class ReaderViewModel(
             val dbChapter = chapter.chapter
             val source = state.value.source ?: return
             val isDownloaded = downloadManager.isChapterDownloadedOnDisk(
-                dbChapter.name,
-                dbChapter.scanlator,
-                dbChapter.url,
-                manga.title,
-                source,
+                chapterName = dbChapter.name,
+                chapterScanlator = dbChapter.scanlator,
+                chapterUrl = dbChapter.url,
+                mangaTitle = manga.title,
+                source = source,
+                mangaAuthor = manga.author,
+                mangaArtist = manga.artist,
             )
             if (isDownloaded) {
                 chapter.state = ReaderChapter.State.Wait

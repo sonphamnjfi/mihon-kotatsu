@@ -104,7 +104,6 @@ import kotlinx.coroutines.launch
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
 import tachiyomi.domain.chapter.model.Chapter
-import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.model.StubSource
 import tachiyomi.i18n.MR
@@ -125,8 +124,6 @@ fun MangaScreen(
     snackbarHostState: SnackbarHostState,
     nextUpdate: Instant?,
     isTabletUi: Boolean,
-    chapterSwipeStartAction: LibraryPreferences.ChapterSwipeAction,
-    chapterSwipeEndAction: LibraryPreferences.ChapterSwipeAction,
     navigateUp: () -> Unit,
     onChapterClicked: (Chapter) -> Unit,
     onPreviewPageClicked: (Chapter, Int) -> Unit,
@@ -139,12 +136,13 @@ fun MangaScreen(
     onTrackingClicked: () -> Unit,
 
     // For tags menu
-    onTagSearch: (String) -> Unit,
+    onTagSearch: (String, Boolean) -> Unit,
 
     onFilterButtonClicked: () -> Unit,
     onRefresh: () -> Unit,
     onContinueReading: () -> Unit,
     onSearch: (query: String, global: Boolean) -> Unit,
+    onAuthorSearch: (query: String, global: Boolean) -> Unit,
 
     // For cover dialog
     onCoverClicked: () -> Unit,
@@ -161,9 +159,6 @@ fun MangaScreen(
     onMultiMarkAsReadClicked: (List<Chapter>, markAsRead: Boolean) -> Unit,
     onMarkPreviousAsReadClicked: (Chapter) -> Unit,
     onMultiDeleteClicked: (List<Chapter>) -> Unit,
-
-    // For chapter swipe
-    onChapterSwipe: (ChapterList.Item, LibraryPreferences.ChapterSwipeAction) -> Unit,
 
     // Chapter selection
     onChapterSelected: (ChapterList.Item, Boolean, Boolean) -> Unit,
@@ -183,8 +178,6 @@ fun MangaScreen(
             previewPagesState = previewPagesState,
             snackbarHostState = snackbarHostState,
             nextUpdate = nextUpdate,
-            chapterSwipeStartAction = chapterSwipeStartAction,
-            chapterSwipeEndAction = chapterSwipeEndAction,
             navigateUp = navigateUp,
             onChapterClicked = onChapterClicked,
             onPreviewPageClicked = onPreviewPageClicked,
@@ -201,6 +194,7 @@ fun MangaScreen(
             onRefresh = onRefresh,
             onContinueReading = onContinueReading,
             onSearch = onSearch,
+            onAuthorSearch = onAuthorSearch,
             onCoverClicked = onCoverClicked,
             onShareClicked = onShareClicked,
             onDownloadActionClicked = onDownloadActionClicked,
@@ -211,7 +205,6 @@ fun MangaScreen(
             onMultiMarkAsReadClicked = onMultiMarkAsReadClicked,
             onMarkPreviousAsReadClicked = onMarkPreviousAsReadClicked,
             onMultiDeleteClicked = onMultiDeleteClicked,
-            onChapterSwipe = onChapterSwipe,
             onChapterSelected = onChapterSelected,
             onAllChapterSelected = onAllChapterSelected,
             onInvertSelection = onInvertSelection,
@@ -221,8 +214,6 @@ fun MangaScreen(
             state = state,
             previewPagesState = previewPagesState,
             snackbarHostState = snackbarHostState,
-            chapterSwipeStartAction = chapterSwipeStartAction,
-            chapterSwipeEndAction = chapterSwipeEndAction,
             nextUpdate = nextUpdate,
             navigateUp = navigateUp,
             onChapterClicked = onChapterClicked,
@@ -240,6 +231,7 @@ fun MangaScreen(
             onRefresh = onRefresh,
             onContinueReading = onContinueReading,
             onSearch = onSearch,
+            onAuthorSearch = onAuthorSearch,
             onCoverClicked = onCoverClicked,
             onShareClicked = onShareClicked,
             onDownloadActionClicked = onDownloadActionClicked,
@@ -250,7 +242,6 @@ fun MangaScreen(
             onMultiMarkAsReadClicked = onMultiMarkAsReadClicked,
             onMarkPreviousAsReadClicked = onMarkPreviousAsReadClicked,
             onMultiDeleteClicked = onMultiDeleteClicked,
-            onChapterSwipe = onChapterSwipe,
             onChapterSelected = onChapterSelected,
             onAllChapterSelected = onAllChapterSelected,
             onInvertSelection = onInvertSelection,
@@ -265,8 +256,6 @@ private fun MangaScreenSmallImpl(
     previewPagesState: MangaViewModel.PreviewPagesState,
     snackbarHostState: SnackbarHostState,
     nextUpdate: Instant?,
-    chapterSwipeStartAction: LibraryPreferences.ChapterSwipeAction,
-    chapterSwipeEndAction: LibraryPreferences.ChapterSwipeAction,
     navigateUp: () -> Unit,
     onChapterClicked: (Chapter) -> Unit,
     onPreviewPageClicked: (Chapter, Int) -> Unit,
@@ -279,13 +268,14 @@ private fun MangaScreenSmallImpl(
     onTrackingClicked: () -> Unit,
 
     // For tags menu
-    onTagSearch: (String) -> Unit,
+    onTagSearch: (String, Boolean) -> Unit,
     onCopyTagToClipboard: (tag: String) -> Unit,
 
     onFilterClicked: () -> Unit,
     onRefresh: () -> Unit,
     onContinueReading: () -> Unit,
     onSearch: (query: String, global: Boolean) -> Unit,
+    onAuthorSearch: (query: String, global: Boolean) -> Unit,
 
     // For cover dialog
     onCoverClicked: () -> Unit,
@@ -302,9 +292,6 @@ private fun MangaScreenSmallImpl(
     onMultiMarkAsReadClicked: (List<Chapter>, markAsRead: Boolean) -> Unit,
     onMarkPreviousAsReadClicked: (Chapter) -> Unit,
     onMultiDeleteClicked: (List<Chapter>) -> Unit,
-
-    // For chapter swipe
-    onChapterSwipe: (ChapterList.Item, LibraryPreferences.ChapterSwipeAction) -> Unit,
 
     // Chapter selection
     onChapterSelected: (ChapterList.Item, Boolean, Boolean) -> Unit,
@@ -439,13 +426,10 @@ private fun MangaScreenSmallImpl(
                                             manga = state.manga,
                                             chapters = listItem,
                                             isAnyChapterSelected = state.selectedChapters.isNotEmpty(),
-                                            chapterSwipeStartAction = chapterSwipeStartAction,
-                                            chapterSwipeEndAction = chapterSwipeEndAction,
                                             onChapterClicked = onChapterClicked,
                                             onDownloadChapter = onDownloadChapter,
                                             downloadProgressProvider = downloadProgressProvider,
                                             onChapterSelected = onChapterSelected,
-                                            onChapterSwipe = onChapterSwipe,
                                         )
                                     }
                                 }
@@ -494,6 +478,7 @@ private fun MangaScreenSmallImpl(
                         isStubSource = remember { state.source is StubSource },
                         onCoverClick = onCoverClicked,
                         doSearch = onSearch,
+                        onAuthorSearch = onAuthorSearch,
                     )
 
                     MangaActionRow(
@@ -595,8 +580,6 @@ fun MangaScreenLargeImpl(
     previewPagesState: MangaViewModel.PreviewPagesState,
     snackbarHostState: SnackbarHostState,
     nextUpdate: Instant?,
-    chapterSwipeStartAction: LibraryPreferences.ChapterSwipeAction,
-    chapterSwipeEndAction: LibraryPreferences.ChapterSwipeAction,
     navigateUp: () -> Unit,
     onChapterClicked: (Chapter) -> Unit,
     onPreviewPageClicked: (Chapter, Int) -> Unit,
@@ -609,13 +592,14 @@ fun MangaScreenLargeImpl(
     onTrackingClicked: () -> Unit,
 
     // For tags menu
-    onTagSearch: (String) -> Unit,
+    onTagSearch: (String, Boolean) -> Unit,
     onCopyTagToClipboard: (tag: String) -> Unit,
 
     onFilterButtonClicked: () -> Unit,
     onRefresh: () -> Unit,
     onContinueReading: () -> Unit,
     onSearch: (query: String, global: Boolean) -> Unit,
+    onAuthorSearch: (query: String, global: Boolean) -> Unit,
 
     // For cover dialog
     onCoverClicked: () -> Unit,
@@ -632,9 +616,6 @@ fun MangaScreenLargeImpl(
     onMultiMarkAsReadClicked: (List<Chapter>, markAsRead: Boolean) -> Unit,
     onMarkPreviousAsReadClicked: (Chapter) -> Unit,
     onMultiDeleteClicked: (List<Chapter>) -> Unit,
-
-    // For swipe actions
-    onChapterSwipe: (ChapterList.Item, LibraryPreferences.ChapterSwipeAction) -> Unit,
 
     // Chapter selection
     onChapterSelected: (ChapterList.Item, Boolean, Boolean) -> Unit,
@@ -756,6 +737,7 @@ fun MangaScreenLargeImpl(
                             isStubSource = remember { state.source is StubSource },
                             onCoverClick = onCoverClicked,
                             doSearch = onSearch,
+                            onAuthorSearch = onAuthorSearch,
                         )
                         MangaActionRow(
                             favorite = state.manga.favorite,
@@ -826,13 +808,10 @@ fun MangaScreenLargeImpl(
                                                 manga = state.manga,
                                                 chapters = listItem,
                                                 isAnyChapterSelected = state.selectedChapters.isNotEmpty(),
-                                                chapterSwipeStartAction = chapterSwipeStartAction,
-                                                chapterSwipeEndAction = chapterSwipeEndAction,
                                                 onChapterClicked = onChapterClicked,
                                                 onDownloadChapter = onDownloadChapter,
                                                 downloadProgressProvider = downloadProgressProvider,
                                                 onChapterSelected = onChapterSelected,
-                                                onChapterSwipe = onChapterSwipe,
                                             )
                                         }
                                     }
@@ -1077,13 +1056,10 @@ private fun LazyListScope.sharedChapterItems(
     manga: Manga,
     chapters: List<ChapterList>,
     isAnyChapterSelected: Boolean,
-    chapterSwipeStartAction: LibraryPreferences.ChapterSwipeAction,
-    chapterSwipeEndAction: LibraryPreferences.ChapterSwipeAction,
     onChapterClicked: (Chapter) -> Unit,
     onDownloadChapter: ((List<ChapterList.Item>, ChapterDownloadAction) -> Unit)?,
     downloadProgressProvider: (chapterId: Long) -> Int,
     onChapterSelected: (ChapterList.Item, Boolean, Boolean) -> Unit,
-    onChapterSwipe: (ChapterList.Item, LibraryPreferences.ChapterSwipeAction) -> Unit,
 ) {
     items(
         items = chapters,
@@ -1127,8 +1103,6 @@ private fun LazyListScope.sharedChapterItems(
                     downloadIndicatorEnabled = !isAnyChapterSelected && !manga.isLocal(),
                     downloadStateProvider = { item.downloadState },
                     downloadProgressProvider = { downloadProgressProvider(item.id) },
-                    chapterSwipeStartAction = chapterSwipeStartAction,
-                    chapterSwipeEndAction = chapterSwipeEndAction,
                     onLongClick = {
                         onChapterSelected(item, !item.selected, true)
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1145,9 +1119,6 @@ private fun LazyListScope.sharedChapterItems(
                         { onDownloadChapter(listOf(item), it) }
                     } else {
                         null
-                    },
-                    onChapterSwipe = {
-                        onChapterSwipe(item, it)
                     },
                 )
             }

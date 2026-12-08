@@ -49,6 +49,8 @@ fun DownloadManager.transitionDownloadState(
                     chapterUrl = it.url,
                     mangaTitle = manga.title,
                     source = source,
+                    mangaAuthor = manga.author,
+                    mangaArtist = manga.artist,
                 )
             }
         },

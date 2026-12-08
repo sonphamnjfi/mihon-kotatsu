@@ -94,6 +94,7 @@ import eu.kanade.tachiyomi.util.system.isNavigationBarNeedsScrim
 import eu.kanade.tachiyomi.util.system.updaterEnabled
 import eu.kanade.tachiyomi.util.view.setComposeContent
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -104,6 +105,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.app.di.AppGraph
 import mihon.app.di.appGraph
@@ -125,6 +127,7 @@ import mihon.core.navigation.OnboardingRoute
 import mihon.core.navigation.RestoreBackupRoute
 import mihon.core.navigation.SupportUsRoute
 import mihon.core.navigation.TrackInfoDialogRoute
+import mihon.core.navigation.WebViewRoute
 import mihon.core.navigation.appEntries
 import mihon.core.navigation.rememberNavigator
 import mihon.core.navigation.rememberOverlaySheetSceneStrategy
@@ -140,6 +143,7 @@ import soup.compose.material.motion.animation.rememberSlideDistance
 import tachiyomi.core.common.Constants
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.library.service.LibraryPreferences
+import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.release.interactor.GetApplicationRelease
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -171,6 +175,8 @@ class MainActivity : BaseActivity() {
     private val isAppMigrating = MutableStateFlow(Migrator.isRunning)
 
     @Inject private lateinit var getIncognitoState: GetIncognitoState
+
+    @Inject private lateinit var getManga: GetManga
 
     @Inject private lateinit var extensionManager: ExtensionManager
 
@@ -279,8 +285,15 @@ class MainActivity : BaseActivity() {
 
                 val currentRoute = navigator.current
                 LaunchedEffect(currentRoute) {
-                    (currentRoute as? BrowseSourceRoute)?.sourceId
-                        .let(getIncognitoState::subscribe)
+                    val sourceId = when (currentRoute) {
+                        is BrowseSourceRoute -> currentRoute.sourceId
+                        is WebViewRoute -> currentRoute.sourceId
+                        is MangaRoute -> withContext(Dispatchers.IO) {
+                            getManga.await(currentRoute.mangaId)?.source
+                        }
+                        else -> null
+                    }
+                    getIncognitoState.subscribe(sourceId)
                         .collectLatest { incognito = it }
                 }
 

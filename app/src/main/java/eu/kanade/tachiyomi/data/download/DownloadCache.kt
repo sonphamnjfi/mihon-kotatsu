@@ -96,7 +96,7 @@ class DownloadCache(
         .stateIn(scope, SharingStarted.WhileSubscribed(), false)
 
     private val diskCacheFile: AtomicFile
-        get() = AtomicFile(File(context.cacheDir, "dl_index_cache_v3"))
+        get() = AtomicFile(File(context.cacheDir, "dl_index_cache_v4"))
 
     private val protoBuf = ProtoBuf {
         serializersModule = SerializersModule {
@@ -415,28 +415,61 @@ class DownloadCache(
 
                 updatedRootDir.sourceDirs.values.distinct().map { sourceDir ->
                     async {
-                        sourceDir.mangaDirs = sourceDir.dir?.listFiles().orEmpty()
-                            .filter { it.isDirectory && !it.name.isNullOrBlank() }
-                            .associate { it.name!! to MangaDirectory(it) }
+                        val mangaDirs = mutableMapOf<String, MangaDirectory>()
 
-                        sourceDir.mangaDirs.values.forEach { mangaDir ->
-                            val chapterDirs = mangaDir.dir?.listFiles().orEmpty()
-                                .mapNotNull {
-                                    when {
-                                        // Ignore incomplete downloads
-                                        it.name?.endsWith(Downloader.TMP_DIR_SUFFIX) == true -> null
-                                        // Folder of images
-                                        it.isDirectory -> it.name
-                                        // CBZ files
-                                        it.isFile && it.extension == "cbz" -> it.nameWithoutExtension
-                                        // Anything else is irrelevant
-                                        else -> null
+                        fun mergeMangaDir(name: String, file: UniFile, chapters: Set<String>) {
+                            if (chapters.isEmpty()) return
+                            val existing = mangaDirs[name]
+                            if (existing == null) {
+                                mangaDirs[name] = MangaDirectory(file, chapters)
+                            } else {
+                                existing.chapterDirs = existing.chapterDirs + chapters
+                            }
+                        }
+
+                        sourceDir.dir?.listFiles().orEmpty().forEach { entry ->
+                            val entryName = entry.name?.takeIf { it.isNotBlank() } ?: return@forEach
+                            if (entryName.endsWith(Downloader.TMP_DIR_SUFFIX) || entryName.endsWith(".bak")) {
+                                return@forEach
+                            }
+
+                            when {
+                                entry.isFile && entry.extension == "cbz" -> {
+                                    val mangaName = entry.nameWithoutExtension ?: return@forEach
+                                    mergeMangaDir(mangaName, entry, provider.listArchiveChapterDirs(entry))
+                                }
+                                entry.isDirectory -> {
+                                    val legacyChapters = mutableSetOf<String>()
+                                    entry.listFiles().orEmpty().forEach { child ->
+                                        val childName = child.name?.takeIf { it.isNotBlank() } ?: return@forEach
+                                        if (
+                                            childName.endsWith(Downloader.TMP_DIR_SUFFIX) ||
+                                            childName.endsWith(".bak")
+                                        ) {
+                                            return@forEach
+                                        }
+
+                                        when {
+                                            child.isDirectory -> legacyChapters += childName
+                                            child.isFile && child.extension == "cbz" -> {
+                                                val nestedChapters = provider.listArchiveChapterDirs(child)
+                                                if (nestedChapters.isNotEmpty()) {
+                                                    val mangaName = child.nameWithoutExtension ?: return@forEach
+                                                    mergeMangaDir(mangaName, child, nestedChapters)
+                                                } else {
+                                                    child.nameWithoutExtension?.let { legacyChapters += it }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if (legacyChapters.isNotEmpty()) {
+                                        mergeMangaDir(entryName, entry, legacyChapters)
                                     }
                                 }
-                                .toSet()
-
-                            mangaDir.chapterDirs = chapterDirs
+                            }
                         }
+
+                        sourceDir.mangaDirs = mangaDirs
                     }
                 }
                     .awaitAll()

@@ -49,7 +49,6 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
-import mihon.core.archive.ZipWriter
 import mihon.core.metro.AppCoroutineScope
 import mihon.data.cache.ChapterCache
 import nl.adaptivity.xmlutil.serialization.XML
@@ -66,6 +65,7 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.i18n.MR
+import java.io.File
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.seconds
@@ -411,13 +411,13 @@ class Downloader(
      * @param pagesStarted completed once every page has a slot.
      */
     private suspend fun downloadChapter(download: Download, slots: Semaphore, pagesStarted: CompletableDeferred<Unit>) {
-        val mangaDir = provider.getMangaDir(download.manga.title, download.source).getOrElse { e ->
+        val archiveParentDir = provider.getMangaArchiveParentDir(download.manga, download.source).getOrElse { e ->
             download.status = Download.State.ERROR
             notifier.onError(e.message, download.chapter.name, download.manga.title, download.manga.id)
             return
         }
 
-        val availSpace = DiskUtil.getAvailableStorageSpace(mangaDir)
+        val availSpace = DiskUtil.getAvailableStorageSpace(archiveParentDir)
         if (availSpace != -1L && availSpace < MIN_DISK_SPACE) {
             download.status = Download.State.ERROR
             notifier.onError(
@@ -435,16 +435,32 @@ class Downloader(
             download.chapter.url,
         )
 
-        // Being stopped after the download is moved into place but before it's indexed leaves a finished download
-        // on disk that is still queued, and downloading it again would save a second copy next to it
-        if (mangaDir.findFile("$chapterDirname.cbz") != null || mangaDir.findFile(chapterDirname) != null) {
-            mangaDir.findFile(chapterDirname + TMP_DIR_SUFFIX)?.delete()
-            cache.addChapter(chapterDirname, mangaDir, download.manga)
+        // Being stopped after the download is merged into place but before it's indexed leaves a finished download
+        // on disk that is still queued, and downloading it again would duplicate work
+        val existingDownload = provider.findChapterDownload(
+            chapterName = download.chapter.name,
+            chapterScanlator = download.chapter.scanlator,
+            chapterUrl = download.chapter.url,
+            mangaTitle = download.manga.title,
+            source = download.source,
+            author = download.manga.author,
+            artist = download.manga.artist,
+        )
+        if (existingDownload != null) {
+            val cacheUniFile = when (existingDownload) {
+                is DownloadProvider.ChapterDownload.MergedArchive -> existingDownload.archiveFile
+                is DownloadProvider.ChapterDownload.LegacyFile -> existingDownload.file.parentFile ?: archiveParentDir
+                is DownloadProvider.ChapterDownload.LegacyDir -> existingDownload.dir.parentFile ?: archiveParentDir
+            }
+            cache.addChapter(chapterDirname, cacheUniFile, download.manga)
             download.status = Download.State.DOWNLOADED
             return
         }
 
-        val tmpDir = mangaDir.createDirectory(chapterDirname + TMP_DIR_SUFFIX)!!
+        val tmpJavaDir = File(context.cacheDir, "download_tmp/${download.manga.id}/$chapterDirname").apply {
+            mkdirs()
+        }
+        val tmpDir = UniFile.fromFile(tmpJavaDir)!!
 
         try {
             // If the page list already exists, start from the file
@@ -500,15 +516,14 @@ class Downloader(
                 download.source,
             )
 
-            // Only rename the directory if it's downloaded
-            if (downloadPreferences.saveChaptersAsCBZ.get()) {
-                archiveChapter(mangaDir, chapterDirname, tmpDir)
-            } else {
-                tmpDir.renameTo(chapterDirname)
-            }
-            cache.addChapter(chapterDirname, mangaDir, download.manga)
-
-            DiskUtil.createNoMediaFile(tmpDir, context)
+            val archiveFile = provider.mergeChapterIntoArchive(
+                parentDir = archiveParentDir,
+                mangaTitle = download.manga.title,
+                chapterDirName = chapterDirname,
+                chapterTmpDir = tmpDir,
+            )
+            tmpJavaDir.deleteRecursively()
+            cache.addChapter(chapterDirname, archiveFile, download.manga)
 
             download.status = Download.State.DOWNLOADED
         } catch (error: Throwable) {
@@ -688,24 +703,6 @@ class Downloader(
             fileName.startsWith("$pagePrefix.") ||
                 fileName.startsWith("${pagePrefix}__001.")
             )
-
-    /**
-     * Archive the chapter pages as a CBZ.
-     */
-    private fun archiveChapter(
-        mangaDir: UniFile,
-        dirname: String,
-        tmpDir: UniFile,
-    ) {
-        val zip = mangaDir.createFile("$dirname.cbz$TMP_DIR_SUFFIX")!!
-        ZipWriter(context, zip).use { writer ->
-            tmpDir.listFiles()?.forEach { file ->
-                writer.write(file)
-            }
-        }
-        zip.renameTo("$dirname.cbz")
-        tmpDir.delete()
-    }
 
     /**
      * Creates a ComicInfo.xml file inside the given directory.
