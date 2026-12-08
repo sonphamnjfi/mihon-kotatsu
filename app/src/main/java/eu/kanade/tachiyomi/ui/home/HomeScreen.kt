@@ -14,26 +14,30 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.material3.adaptive.navigationsuite.rememberNavigationSuiteScaffoldState
-import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
 import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.result.LocalResultEventBus
 import androidx.navigation3.runtime.result.ResultEffect
+import eu.kanade.presentation.components.LocalKotatsuMenuAction
+import eu.kanade.presentation.home.KotatsuMenuSheet
 import eu.kanade.presentation.util.rememberAnimatedVectorPainter
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.browse.BrowseShowExtensionsEvent
@@ -53,6 +57,11 @@ import mihon.core.navigation.MangaRoute
 import mihon.core.navigation.Navigator
 import mihon.core.navigation.NavigatorDisplay
 import mihon.core.navigation.rememberNavigator
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Favorite
+import mihon.icons.materialsymbols.rounded.Public
+import mihon.icons.materialsymbols.roundedfilled.Extension
+import mihon.icons.materialsymbols.roundedfilled.Favorite
 import mihon.presentation.core.util.isTabletUi
 import soup.compose.material.motion.animation.materialFadeThroughIn
 import soup.compose.material.motion.animation.materialFadeThroughOut
@@ -73,10 +82,10 @@ sealed interface TopLevelRoute : NavKey {
     data object Library : TopLevelRoute {
         @Composable
         override fun options(isSelected: Boolean): TabOptions {
-            val image = AnimatedImageVector.animatedVectorResource(R.drawable.animated_library)
+            val icon = if (isSelected) MaterialSymbols.RoundedFilled.Favorite else MaterialSymbols.Rounded.Favorite
             return TabOptions(
-                title = stringResource(MR.strings.label_library),
-                icon = rememberAnimatedVectorPainter(image, isSelected),
+                title = stringResource(MR.strings.kotatsu_nav_favorites),
+                icon = rememberVectorPainter(icon),
             )
         }
     }
@@ -109,11 +118,10 @@ sealed interface TopLevelRoute : NavKey {
     data object Browse : TopLevelRoute {
         @Composable
         override fun options(isSelected: Boolean): TabOptions {
-            val enter = AnimatedImageVector.animatedVectorResource(R.drawable.animated_browse_enter)
-            val exit = AnimatedImageVector.animatedVectorResource(R.drawable.animated_browse_exit)
+            val icon = if (isSelected) MaterialSymbols.RoundedFilled.Extension else MaterialSymbols.Rounded.Public
             return TabOptions(
-                title = stringResource(MR.strings.browse),
-                icon = rememberAnimatedVectorPainter(enter, exit, isSelected),
+                title = stringResource(MR.strings.kotatsu_nav_sources),
+                icon = rememberVectorPainter(icon),
             )
         }
     }
@@ -137,6 +145,7 @@ fun HomeScreen() {
     val tabNavigator = rememberNavigator(TopLevelRoute.Library)
     val navigator = LocalNavigator.current
     val resultEventBus = LocalResultEventBus.current
+    var showMenuSheet by remember { mutableStateOf(false) }
     val tabletUi = isTabletUi()
     val navigationSuiteType = if (tabletUi) {
         NavigationSuiteType.NavigationRail
@@ -156,53 +165,60 @@ fun HomeScreen() {
         }
     }
 
-    NavigationSuiteScaffold(
-        navigationSuiteType = navigationSuiteType,
-        state = navigationSuiteState,
-        navigationSuiteColors = NavigationSuiteDefaults.colors(
-            navigationRailContainerColor = MaterialTheme.colorScheme
-                .surfaceColorAtElevation(3.dp),
-        ),
-        navigationItemVerticalArrangement = Arrangement.Center,
-        navigationItems = {
-            TABS.fastForEach { NavigationSuiteItem(it, tabNavigator, navigationSuiteType) }
-        },
-    ) {
-        val tabStateHolder = rememberSaveableStateHolder()
-        NavigatorDisplay(
-            navigator = tabNavigator,
-            entryDecorators = listOf(
-                remember(tabStateHolder) {
-                    NavEntryDecorator { entry ->
-                        tabStateHolder.SaveableStateProvider(entry.contentKey) { entry.Content() }
+    CompositionLocalProvider(LocalKotatsuMenuAction provides { showMenuSheet = true }) {
+        NavigationSuiteScaffold(
+            navigationSuiteType = navigationSuiteType,
+            state = navigationSuiteState,
+            navigationSuiteColors = NavigationSuiteDefaults.colors(
+                navigationRailContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+            ),
+            navigationItemVerticalArrangement = Arrangement.Center,
+            navigationItems = {
+                TABS.fastForEach { NavigationSuiteItem(it, tabNavigator, navigationSuiteType) }
+            },
+        ) {
+            val tabStateHolder = rememberSaveableStateHolder()
+            NavigatorDisplay(
+                navigator = tabNavigator,
+                entryDecorators = listOf(
+                    remember(tabStateHolder) {
+                        NavEntryDecorator { entry ->
+                            tabStateHolder.SaveableStateProvider(entry.contentKey) { entry.Content() }
+                        }
+                    },
+                ),
+                transitionSpec = { spec },
+                popTransitionSpec = { spec },
+                predictivePopTransitionSpec = { spec },
+                entryProvider = entryProvider {
+                    entry<TopLevelRoute.Library> {
+                        LibraryTab()
+                    }
+
+                    entry<TopLevelRoute.Updates> {
+                        UpdatesTab()
+                    }
+
+                    entry<TopLevelRoute.History> {
+                        HistoryTab()
+                    }
+
+                    entry<TopLevelRoute.Browse> {
+                        BrowseTab()
+                    }
+
+                    entry<TopLevelRoute.More> {
+                        MoreTab()
                     }
                 },
-            ),
-            transitionSpec = { spec },
-            popTransitionSpec = { spec },
-            predictivePopTransitionSpec = { spec },
-            entryProvider = entryProvider {
-                entry<TopLevelRoute.Library> {
-                    LibraryTab()
-                }
+            )
+        }
 
-                entry<TopLevelRoute.Updates> {
-                    UpdatesTab()
-                }
-
-                entry<TopLevelRoute.History> {
-                    HistoryTab()
-                }
-
-                entry<TopLevelRoute.Browse> {
-                    BrowseTab()
-                }
-
-                entry<TopLevelRoute.More> {
-                    MoreTab()
-                }
-            },
-        )
+        if (showMenuSheet) {
+            KotatsuMenuSheet(
+                onDismissRequest = { showMenuSheet = false },
+            )
+        }
     }
 
     ResultEffect<TabEvent> {
@@ -217,15 +233,21 @@ fun HomeScreen() {
                 if (it.toExtensions) resultEventBus.sendResult(BrowseShowExtensionsEvent)
                 TopLevelRoute.Browse
             }
-            is TabEvent.More -> TopLevelRoute.More
+            is TabEvent.More -> null
         }
-        tabNavigator.replaceAll(route)
+        if (route != null) {
+            tabNavigator.replaceAll(route)
+        }
 
         if (it is TabEvent.Library && it.mangaIdToOpen != null) {
             navigator.push(MangaRoute(it.mangaIdToOpen))
         }
-        if (it is TabEvent.More && it.toDownloads) {
-            navigator.push(DownloadQueueRoute)
+        if (it is TabEvent.More) {
+            if (it.toDownloads) {
+                navigator.push(DownloadQueueRoute)
+            } else {
+                showMenuSheet = true
+            }
         }
     }
 }
@@ -262,7 +284,7 @@ private fun NavigationSuiteItem(
         label = {
             Text(
                 text = options.title,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -347,9 +369,8 @@ private val spec = materialFadeThroughIn(
 ) togetherWith materialFadeThroughOut(durationMillis = TabFadeDuration)
 
 private val TABS: List<TopLevelRoute> = listOf(
-    TopLevelRoute.Library,
-    TopLevelRoute.Updates,
     TopLevelRoute.History,
+    TopLevelRoute.Library,
     TopLevelRoute.Browse,
-    TopLevelRoute.More,
+    TopLevelRoute.Updates,
 )

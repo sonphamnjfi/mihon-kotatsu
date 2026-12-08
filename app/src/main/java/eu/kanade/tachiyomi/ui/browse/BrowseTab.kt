@@ -37,11 +37,13 @@ fun BrowseTab() {
     val state = rememberPagerState { tabs.size }
 
     TabbedScreen(
-        titleRes = MR.strings.browse,
+        titleRes = MR.strings.kotatsu_nav_sources,
         tabs = tabs,
         state = state,
         searchQuery = extensionsSearchQuery,
         onChangeSearchQuery = extensionsViewModel::search,
+        useKotatsuSearchBar = true,
+        onClickSearchBar = { navigator.push(GlobalSearchRoute()) },
     )
 
     LaunchedEffect(Unit) {

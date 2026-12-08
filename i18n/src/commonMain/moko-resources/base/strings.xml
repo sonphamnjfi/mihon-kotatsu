@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">Mihon</string>
+    <string name="app_name" translatable="false">Mihon Kotatsu</string>
 
     <!-- Generic strings -->
     <string name="on">On</string>
@@ -227,6 +227,7 @@
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
+    <string name="theme_kotatsu">Kotatsu</string>
     <string name="theme_monet">Dynamic</string>
     <string name="theme_catppuccin">Catppuccin</string>
     <string name="theme_tokyonight">Tokyo Night</string>
@@ -1103,4 +1104,10 @@
     <string name="donationCampaign.paragraph3">Regardless, Mihon will continue to be maintained by me and the volunteers, and it will stay open source.</string>
     <string name="donationCampaign.contactPlatform">Discord</string>
     <string name="donationCampaign.dismiss">Dismiss</string>
+
+    <!-- Kotatsu UI -->
+    <string name="kotatsu_nav_favorites">Favorites</string>
+    <string name="kotatsu_nav_sources">Sources</string>
+    <string name="kotatsu_search_manga">Search manga…</string>
+    <string name="kotatsu_menu">Menu</string>
 </resources>

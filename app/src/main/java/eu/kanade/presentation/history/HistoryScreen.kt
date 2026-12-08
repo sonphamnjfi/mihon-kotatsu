@@ -16,8 +16,7 @@ import androidx.compose.ui.tooling.preview.PreviewParameter
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
-import eu.kanade.presentation.components.AppBarTitle
-import eu.kanade.presentation.components.SearchToolbar
+import eu.kanade.presentation.components.KotatsuTopSearchBar
 import eu.kanade.presentation.components.relativeDateText
 import eu.kanade.presentation.history.components.HistoryItem
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
@@ -48,11 +47,12 @@ fun HistoryScreen(
     onDialogChange: (HistoryViewModel.Dialog?) -> Unit,
 ) {
     Scaffold(
-        topBar = { scrollBehavior ->
-            SearchToolbar(
-                titleContent = { AppBarTitle(stringResource(MR.strings.history)) },
+        topBar = {
+            KotatsuTopSearchBar(
+                title = stringResource(MR.strings.history),
                 searchQuery = state.searchQuery,
                 onChangeSearchQuery = onSearchQueryChange,
+                placeholderText = stringResource(MR.strings.kotatsu_search_manga),
                 actions = {
                     AppBarActions(
                         listOf(
@@ -66,7 +66,6 @@ fun HistoryScreen(
                         ),
                     )
                 },
-                scrollBehavior = scrollBehavior,
             )
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },

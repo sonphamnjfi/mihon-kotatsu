@@ -856,4 +856,9 @@
     <string name="downloading_with_progress">Đang tải xuống… (%d%%)</string>
     <string name="pref_filter_update_categories_details">Các cập nhật trong các danh mục bị loại trừ sẽ không được hiển thị ngay cả khi chúng cũng nằm trong bất kỳ danh mục nào được bao gồm.</string>
     <string name="pref_filter_upcoming_categories_details">Các tựa sách thuộc các danh mục bị loại trừ sẽ không được hiển thị, ngay cả khi chúng cũng nằm trong bất kỳ danh mục nào được bao gồm.</string>
+    <string name="theme_kotatsu">Kotatsu</string>
+    <string name="kotatsu_nav_favorites">Yêu thích</string>
+    <string name="kotatsu_nav_sources">Nguồn truyện</string>
+    <string name="kotatsu_search_manga">Tìm kiếm truyện…</string>
+    <string name="kotatsu_menu">Menu</string>
 </resources>
