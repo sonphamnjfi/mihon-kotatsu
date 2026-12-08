@@ -15,3 +15,7 @@ local.properties
 
 # macOS specific files
 .DS_Store
+
+# Bundled extension APKs fetched during CI build
+app/src/main/assets/bundled_extensions/*.ext
+app/src/main/assets/bundled_extensions/*.ext.part

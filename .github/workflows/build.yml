@@ -52,6 +52,9 @@ jobs:
           name: test-report-${{ github.sha }}
           path: app/build/reports/tests/testDebugUnitTest
 
+      - name: Fetch bundled extensions
+        run: python3 scripts/fetch_bundled_extensions.py
+
       - name: Build app
         run: ./gradlew assembleRelease -Pdist=foss -Penable-updater=false
 

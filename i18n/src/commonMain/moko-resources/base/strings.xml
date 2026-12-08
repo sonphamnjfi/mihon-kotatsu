@@ -1110,4 +1110,13 @@
     <string name="kotatsu_nav_sources">Sources</string>
     <string name="kotatsu_search_manga">Search manga…</string>
     <string name="kotatsu_menu">Menu</string>
+    <string name="ext_filter_all_languages">All languages</string>
+    <string name="ext_filter_content_all">All</string>
+    <string name="ext_filter_content_sfw">SFW</string>
+    <string name="ext_filter_content_mixed">16+</string>
+    <string name="ext_filter_content_nsfw">18+</string>
+    <string name="kotatsu_manga_tab_images">Images</string>
+    <string name="kotatsu_preview_pages_empty">No preview images available</string>
+    <string name="kotatsu_preview_pages_error">Failed to load preview images</string>
+    <string name="kotatsu_preview_retry">Retry</string>
 </resources>

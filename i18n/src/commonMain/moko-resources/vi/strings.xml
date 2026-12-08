@@ -861,4 +861,13 @@
     <string name="kotatsu_nav_sources">Nguồn truyện</string>
     <string name="kotatsu_search_manga">Tìm kiếm truyện…</string>
     <string name="kotatsu_menu">Menu</string>
+    <string name="ext_filter_all_languages">Tất cả ngôn ngữ</string>
+    <string name="ext_filter_content_all">Tất cả</string>
+    <string name="ext_filter_content_sfw">SFW</string>
+    <string name="ext_filter_content_mixed">16+</string>
+    <string name="ext_filter_content_nsfw">18+</string>
+    <string name="kotatsu_manga_tab_images">Hình ảnh</string>
+    <string name="kotatsu_preview_pages_empty">Không có hình ảnh xem trước</string>
+    <string name="kotatsu_preview_pages_error">Không tải được hình ảnh xem trước</string>
+    <string name="kotatsu_preview_retry">Thử lại</string>
 </resources>

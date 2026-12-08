@@ -3,6 +3,7 @@ package eu.kanade.presentation.browse
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,15 +11,26 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
@@ -26,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,6 +63,8 @@ import eu.kanade.presentation.util.rememberRequestPackageInstallsPermissionState
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.model.InstallStep
 import eu.kanade.tachiyomi.extension.util.ExtensionLoader
+import eu.kanade.tachiyomi.ui.browse.extension.ExtensionContentFilter
+import eu.kanade.tachiyomi.ui.browse.extension.ExtensionLanguageOption
 import eu.kanade.tachiyomi.ui.browse.extension.ExtensionUiModel
 import eu.kanade.tachiyomi.ui.browse.extension.ExtensionsViewModel
 import eu.kanade.tachiyomi.util.system.LocaleHelper
@@ -58,9 +74,11 @@ import mihon.core.navigation.ExtensionStoresRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.domain.extension.model.ExtensionStore
 import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Check
 import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.Download
 import mihon.icons.materialsymbols.rounded.Info
+import mihon.icons.materialsymbols.rounded.KeyboardArrowDown
 import mihon.icons.materialsymbols.rounded.Public
 import mihon.icons.materialsymbols.rounded.Refresh
 import mihon.icons.materialsymbols.rounded.Settings
@@ -93,49 +111,192 @@ fun ExtensionScreen(
     onOpenExtension: (Extension.Loaded) -> Unit,
     onClickUpdateAll: () -> Unit,
     onRefresh: () -> Unit,
+    onSelectLanguage: (String?) -> Unit,
+    onSelectContentFilter: (ExtensionContentFilter) -> Unit,
 ) {
     val navigator = LocalNavigator.current
+    val layoutDirection = LocalLayoutDirection.current
+    val topPadding = contentPadding.calculateTopPadding()
+    val listContentPadding = PaddingValues(
+        start = contentPadding.calculateStartPadding(layoutDirection),
+        end = contentPadding.calculateEndPadding(layoutDirection),
+        bottom = contentPadding.calculateBottomPadding(),
+    )
 
-    PullRefresh(
-        refreshing = state.isRefreshing,
-        onRefresh = onRefresh,
-        enabled = !state.isLoading,
-    ) {
-        when {
-            state.isLoading -> LoadingScreen(Modifier.padding(contentPadding))
-            state.isEmpty -> {
-                val msg = if (!searchQuery.isNullOrEmpty()) {
-                    MR.strings.no_results_found
-                } else {
-                    MR.strings.empty_screen
-                }
-                EmptyScreen(
-                    stringRes = msg,
-                    modifier = Modifier.padding(contentPadding),
-                    actions = listOf(
-                        EmptyScreenAction(
-                            stringRes = MR.strings.extensionStores,
-                            icon = MaterialSymbols.Rounded.Settings,
-                            onClick = { navigator.push(ExtensionStoresRoute) },
+    Column(modifier = Modifier.fillMaxSize()) {
+        if (!state.isLoading) {
+            ExtensionFilterBar(
+                selectedLanguage = state.selectedLanguage,
+                contentFilter = state.contentFilter,
+                availableLanguages = state.availableLanguages,
+                onSelectLanguage = onSelectLanguage,
+                onSelectContentFilter = onSelectContentFilter,
+                modifier = Modifier.padding(top = topPadding),
+            )
+            HorizontalDivider()
+        }
+
+        PullRefresh(
+            refreshing = state.isRefreshing,
+            onRefresh = onRefresh,
+            enabled = !state.isLoading,
+            modifier = Modifier.weight(1f),
+        ) {
+            when {
+                state.isLoading -> LoadingScreen(Modifier.padding(contentPadding))
+                state.isEmpty -> {
+                    val msg = if (!searchQuery.isNullOrEmpty() || state.hasActiveFilters) {
+                        MR.strings.no_results_found
+                    } else {
+                        MR.strings.empty_screen
+                    }
+                    EmptyScreen(
+                        stringRes = msg,
+                        modifier = Modifier.padding(listContentPadding),
+                        actions = listOf(
+                            EmptyScreenAction(
+                                stringRes = MR.strings.extensionStores,
+                                icon = MaterialSymbols.Rounded.Settings,
+                                onClick = { navigator.push(ExtensionStoresRoute) },
+                            ),
                         ),
-                    ),
-                )
+                    )
+                }
+                else -> {
+                    ExtensionContent(
+                        state = state,
+                        contentPadding = listContentPadding,
+                        onLongClickItem = onLongClickItem,
+                        onClickItemCancel = onClickItemCancel,
+                        onOpenWebView = onOpenWebView,
+                        onInstallExtension = onInstallExtension,
+                        onUninstallExtension = onUninstallExtension,
+                        onUpdateExtension = onUpdateExtension,
+                        onTrustExtension = onTrustExtension,
+                        onOpenExtension = onOpenExtension,
+                        onClickUpdateAll = onClickUpdateAll,
+                    )
+                }
             }
-            else -> {
-                ExtensionContent(
-                    state = state,
-                    contentPadding = contentPadding,
-                    onLongClickItem = onLongClickItem,
-                    onClickItemCancel = onClickItemCancel,
-                    onOpenWebView = onOpenWebView,
-                    onInstallExtension = onInstallExtension,
-                    onUninstallExtension = onUninstallExtension,
-                    onUpdateExtension = onUpdateExtension,
-                    onTrustExtension = onTrustExtension,
-                    onOpenExtension = onOpenExtension,
-                    onClickUpdateAll = onClickUpdateAll,
+        }
+    }
+}
+
+@Composable
+private fun ExtensionFilterBar(
+    selectedLanguage: String?,
+    contentFilter: ExtensionContentFilter,
+    availableLanguages: List<ExtensionLanguageOption>,
+    onSelectLanguage: (String?) -> Unit,
+    onSelectContentFilter: (ExtensionContentFilter) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    var languageMenuExpanded by remember { mutableStateOf(false) }
+
+    val selectedLanguageLabel = remember(selectedLanguage, availableLanguages, context) {
+        if (selectedLanguage == null) {
+            null
+        } else {
+            availableLanguages.find { it.lang == selectedLanguage }?.displayName
+                ?: LocaleHelper.getSourceDisplayName(selectedLanguage, context)
+        }
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.extraSmall),
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box {
+            FilterChip(
+                selected = selectedLanguage != null,
+                onClick = { languageMenuExpanded = true },
+                leadingIcon = {
+                    Icon(
+                        imageVector = MaterialSymbols.Rounded.Public,
+                        contentDescription = null,
+                        modifier = Modifier.size(FilterChipDefaults.IconSize),
+                    )
+                },
+                label = {
+                    Text(
+                        text = selectedLanguageLabel ?: stringResource(MR.strings.ext_filter_all_languages),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                trailingIcon = {
+                    Icon(
+                        imageVector = MaterialSymbols.Rounded.KeyboardArrowDown,
+                        contentDescription = null,
+                        modifier = Modifier.size(FilterChipDefaults.IconSize),
+                    )
+                },
+            )
+
+            DropdownMenu(
+                expanded = languageMenuExpanded,
+                onDismissRequest = { languageMenuExpanded = false },
+                modifier = Modifier.heightIn(max = 360.dp),
+            ) {
+                DropdownMenuItem(
+                    text = { Text(text = stringResource(MR.strings.ext_filter_all_languages)) },
+                    trailingIcon = if (selectedLanguage == null) {
+                        {
+                            Icon(
+                                imageVector = MaterialSymbols.Rounded.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        onSelectLanguage(null)
+                        languageMenuExpanded = false
+                    },
                 )
+                availableLanguages.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(text = "${option.displayName} (${option.count})") },
+                        trailingIcon = if (selectedLanguage == option.lang) {
+                            {
+                                Icon(
+                                    imageVector = MaterialSymbols.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            onSelectLanguage(option.lang)
+                            languageMenuExpanded = false
+                        },
+                    )
+                }
             }
+        }
+
+        VerticalDivider(modifier = Modifier.height(FilterChipDefaults.Height))
+
+        listOf(
+            ExtensionContentFilter.ALL to MR.strings.ext_filter_content_all,
+            ExtensionContentFilter.SFW to MR.strings.ext_filter_content_sfw,
+            ExtensionContentFilter.MIXED to MR.strings.ext_filter_content_mixed,
+            ExtensionContentFilter.NSFW to MR.strings.ext_filter_content_nsfw,
+        ).forEach { (filter, labelRes) ->
+            FilterChip(
+                selected = contentFilter == filter,
+                onClick = { onSelectContentFilter(filter) },
+                label = { Text(text = stringResource(labelRes)) },
+            )
         }
     }
 }

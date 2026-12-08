@@ -1,0 +1,94 @@
+{
+  "stores": [
+    {
+      "id": "keiyoushi",
+      "name": "Keiyoushi",
+      "indexJsonUrl": "https://github.com/keiyoushi/extensions/raw/repo/index.json",
+      "packages": [
+        {
+          "packageName": "eu.kanade.tachiyomi.extension.vi.damconuong",
+          "label": "DamCoNuong"
+        },
+        {
+          "packageName": "eu.kanade.tachiyomi.extension.vi.lxhentai",
+          "label": "LXManga"
+        },
+        {
+          "packageName": "eu.kanade.tachiyomi.extension.vi.hentaicube",
+          "label": "CBHentai"
+        },
+        {
+          "packageName": "eu.kanade.tachiyomi.extension.vi.hentaivnreal",
+          "label": "HentaiVNReal"
+        },
+        {
+          "packageName": "eu.kanade.tachiyomi.extension.vi.nhattruyen",
+          "label": "NhatTruyen"
+        },
+        {
+          "packageName": "eu.kanade.tachiyomi.extension.en.omegascans",
+          "label": "Omega Scans"
+        },
+        {
+          "packageName": "eu.kanade.tachiyomi.extension.vi.mehentai",
+          "label": "MeHentai"
+        },
+        {
+          "packageName": "eu.kanade.tachiyomi.extension.vi.sayhentai",
+          "label": "SayHentai"
+        },
+        {
+          "packageName": "eu.kanade.tachiyomi.extension.vi.vihentai",
+          "label": "ViHentai (Kuro Neko)"
+        },
+        {
+          "packageName": "eu.kanade.tachiyomi.extension.all.misskon",
+          "label": "MissKon"
+        },
+        {
+          "packageName": "eu.kanade.tachiyomi.extension.all.fourkhd",
+          "label": "4KHD"
+        },
+        {
+          "packageName": "eu.kanade.tachiyomi.extension.en.hentai4free",
+          "label": "Hentai4Free"
+        },
+        {
+          "packageName": "eu.kanade.tachiyomi.extension.pt.mundohentai",
+          "label": "Mundo Hentai"
+        },
+        {
+          "packageName": "eu.kanade.tachiyomi.extension.vi.goctruyentranhvui",
+          "label": "Goc Truyen Tranh Vui"
+        },
+        {
+          "packageName": "eu.kanade.tachiyomi.extension.vi.hentaivnx",
+          "label": "HentaiVNx"
+        },
+        {
+          "packageName": "eu.kanade.tachiyomi.extension.vi.hv2tcomics",
+          "label": "Học Viện 2Ten"
+        },
+        {
+          "packageName": "eu.kanade.tachiyomi.extension.vi.truyenhentai18",
+          "label": "Truyen Hentai 18+"
+        }
+      ]
+    },
+    {
+      "id": "cursed-yuzono",
+      "name": "Cursed Yūzōnō",
+      "indexJsonUrl": "https://github.com/yuzono/cursed-manga-repo/raw/repo/index.json",
+      "packages": [
+        {
+          "packageName": "eu.kanade.tachiyomi.extension.all.nhentai",
+          "label": "NHentai"
+        },
+        {
+          "packageName": "eu.kanade.tachiyomi.extension.all.hitomi",
+          "label": "Hitomi"
+        }
+      ]
+    }
+  ]
+}

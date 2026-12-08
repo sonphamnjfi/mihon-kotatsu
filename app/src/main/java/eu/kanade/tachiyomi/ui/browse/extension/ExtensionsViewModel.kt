@@ -36,9 +36,24 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import mihon.domain.extension.model.ContentWarning
 import tachiyomi.i18n.MR
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+
+enum class ExtensionContentFilter {
+    ALL,
+    SFW,
+    MIXED,
+    NSFW,
+}
+
+@Immutable
+data class ExtensionLanguageOption(
+    val lang: String,
+    val displayName: String,
+    val count: Int,
+)
 
 @Inject
 @ViewModelKey
@@ -57,6 +72,9 @@ class ExtensionsViewModel(
     val searchQuery: StateFlow<String?>
         field = MutableStateFlow(null)
 
+    private val selectedLanguage = MutableStateFlow<String?>(null)
+    private val contentFilter = MutableStateFlow(ExtensionContentFilter.ALL)
+
     // Public so the tab badge can observe it without subscribing to the whole state.
     val updatesCount = preferences.extensionUpdatesCount.changes()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), 0)
@@ -68,60 +86,86 @@ class ExtensionsViewModel(
     }
 
     @Suppress("LocalVariableName")
-    private val items = combine(
+    private val filteredData = combine(
         searchQuery
             // No query is the common case on every open, so don't delay it
             .debounce { if (it.isNullOrEmpty()) Duration.ZERO else 0.25.seconds }
             .map { searchQueryPredicate(it ?: "") },
         currentDownloads,
-        getExtensions.subscribe(),
-    ) { predicate, downloads, (_updates, _loaded, _available, _notLoaded) ->
-        buildMap {
-            val updates = _updates.filter(predicate).map(extensionMapper(downloads))
+        selectedLanguage,
+        contentFilter,
+        getExtensions.subscribe(
+            filterByEnabledLanguages = false,
+            filterByEnabledContentWarnings = false,
+        ),
+    ) { searchPredicate, downloads, lang, content, (_updates, _loaded, _available, _notLoaded) ->
+        val availableLanguages = buildLanguageOptions(
+            loaded = _loaded,
+            available = _available,
+            contentFilter = content,
+        )
+        val filterPredicate: (Extension) -> Boolean = { extension ->
+            searchPredicate(extension) &&
+                matchesContentFilter(extension, content) &&
+                matchesLanguage(extension, lang)
+        }
+        val items = buildMap {
+            val updates = _updates.filter(filterPredicate).map(extensionMapper(downloads))
             if (updates.isNotEmpty()) {
                 put(ExtensionUiModel.Header.Resource(MR.strings.ext_updates_pending), updates)
             }
 
-            val notLoaded = _notLoaded.filter(predicate).map(extensionMapper(downloads))
+            val notLoaded = _notLoaded.filter(filterPredicate).map(extensionMapper(downloads))
             if (notLoaded.isNotEmpty()) {
                 put(ExtensionUiModel.Header.Resource(MR.strings.ext_not_loaded), notLoaded)
             }
 
-            val loaded = _loaded.filter(predicate).map(extensionMapper(downloads))
+            val loaded = _loaded.filter(filterPredicate).map(extensionMapper(downloads))
             if (loaded.isNotEmpty()) {
                 put(ExtensionUiModel.Header.Resource(MR.strings.ext_installed), loaded)
             }
 
             val languagesWithExtensions = _available
-                .filter(predicate)
+                .filter(filterPredicate)
                 .groupBy { it.lang }
                 .toSortedMap(LocaleHelper.comparator)
-                .map { (lang, exts) ->
-                    ExtensionUiModel.Header.Text(lang, LocaleHelper.getSourceDisplayName(lang, context)) to
-                        exts.map(extensionMapper(downloads))
+                .map { (groupLang, exts) ->
+                    ExtensionUiModel.Header.Text(
+                        groupLang,
+                        LocaleHelper.getSourceDisplayName(groupLang, context),
+                    ) to exts.map(extensionMapper(downloads))
                 }
             if (languagesWithExtensions.isNotEmpty()) {
                 putAll(languagesWithExtensions)
             }
         }
+        FilteredExtensionsData(
+            items = items,
+            availableLanguages = availableLanguages,
+            selectedLanguage = lang,
+            contentFilter = content,
+        )
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), null)
 
     val state: StateFlow<State> = combine(
-        items,
+        filteredData,
         searchQuery,
         isRefreshing,
         preferences.extensionUpdatesCount.changes(),
         basePreferences.extensionInstaller.changes(),
-    ) { items, searchQuery, isRefreshing, updates, installer ->
+    ) { data, searchQuery, isRefreshing, updates, installer ->
         State(
-            isLoading = items == null,
+            isLoading = data == null,
             isRefreshing = isRefreshing,
-            items = items.orEmpty(),
+            items = data?.items.orEmpty(),
             updates = updates,
             installer = installer,
             searchQuery = searchQuery,
+            selectedLanguage = data?.selectedLanguage,
+            contentFilter = data?.contentFilter ?: ExtensionContentFilter.ALL,
+            availableLanguages = data?.availableLanguages.orEmpty(),
         )
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), State())
@@ -164,6 +208,73 @@ class ExtensionsViewModel(
     fun search(query: String?) {
         searchQuery.update { query }
     }
+
+    fun selectLanguage(lang: String?) {
+        selectedLanguage.update { lang }
+    }
+
+    fun selectContentFilter(filter: ExtensionContentFilter) {
+        contentFilter.update { filter }
+    }
+
+    private fun matchesContentFilter(extension: Extension, filter: ExtensionContentFilter): Boolean {
+        return when (filter) {
+            ExtensionContentFilter.ALL -> true
+            ExtensionContentFilter.SFW -> extension.contentWarning == ContentWarning.SAFE
+            ExtensionContentFilter.MIXED -> extension.contentWarning == ContentWarning.MIXED
+            ExtensionContentFilter.NSFW -> extension.contentWarning == ContentWarning.NSFW
+        }
+    }
+
+    private fun matchesLanguage(extension: Extension, lang: String?): Boolean {
+        if (lang == null) return true
+        return when (extension) {
+            is Extension.Loaded -> extension.lang == lang || extension.sources.any { it.lang == lang }
+            is Extension.Available -> extension.lang == lang
+            is Extension.NotLoaded -> extension.lang == lang
+        }
+    }
+
+    private fun buildLanguageOptions(
+        loaded: List<Extension.Loaded>,
+        available: List<Extension.Available>,
+        contentFilter: ExtensionContentFilter,
+    ): List<ExtensionLanguageOption> {
+        val counts = mutableMapOf<String, Int>()
+        loaded.filter { matchesContentFilter(it, contentFilter) }.forEach { ext ->
+            val langs = buildSet {
+                ext.lang.takeIf { it.isNotBlank() }?.let(::add)
+                ext.sources.forEach { source ->
+                    source.lang.takeIf { it.isNotBlank() }?.let(::add)
+                }
+            }
+            langs.forEach { lang ->
+                counts[lang] = (counts[lang] ?: 0) + 1
+            }
+        }
+        available.filter { matchesContentFilter(it, contentFilter) }.forEach { ext ->
+            val lang = ext.lang
+            if (lang.isNotBlank()) {
+                counts[lang] = (counts[lang] ?: 0) + 1
+            }
+        }
+        return counts.entries
+            .sortedWith(compareBy(LocaleHelper.comparator) { it.key })
+            .map { (lang, count) ->
+                ExtensionLanguageOption(
+                    lang = lang,
+                    displayName = LocaleHelper.getSourceDisplayName(lang, context),
+                    count = count,
+                )
+            }
+    }
+
+    private data class FilteredExtensionsData(
+        val items: ItemGroups,
+        val availableLanguages: List<ExtensionLanguageOption>,
+        val selectedLanguage: String?,
+        val contentFilter: ExtensionContentFilter,
+    )
 
     fun updateAllExtensions() {
         viewModelScope.launch(Dispatchers.IO) {
@@ -236,8 +347,13 @@ class ExtensionsViewModel(
         val updates: Int = 0,
         val installer: BasePreferences.ExtensionInstaller? = null,
         val searchQuery: String? = null,
+        val selectedLanguage: String? = null,
+        val contentFilter: ExtensionContentFilter = ExtensionContentFilter.ALL,
+        val availableLanguages: List<ExtensionLanguageOption> = emptyList(),
     ) {
         val isEmpty = items.isEmpty()
+        val hasActiveFilters: Boolean
+            get() = selectedLanguage != null || contentFilter != ExtensionContentFilter.ALL
     }
 }
 

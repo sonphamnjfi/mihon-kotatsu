@@ -25,10 +25,10 @@ import eu.kanade.core.util.insertSeparators
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.chapter.interactor.GetAvailableScanlators
 import eu.kanade.domain.chapter.interactor.SetReadStatus
+import eu.kanade.domain.chapter.model.toSChapter
 import eu.kanade.domain.manga.interactor.GetExcludedScanlators
 import eu.kanade.domain.manga.interactor.SetExcludedScanlators
 import eu.kanade.domain.manga.interactor.UpdateManga
-import eu.kanade.domain.manga.model.chaptersFiltered
 import eu.kanade.domain.manga.model.downloadedFilter
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.track.interactor.AddTracks
@@ -47,6 +47,8 @@ import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.getNameForMangaInfo
+import eu.kanade.tachiyomi.source.model.Page
+import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.util.chapter.getNextUnread
 import eu.kanade.tachiyomi.util.removeCovers
@@ -54,6 +56,7 @@ import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -76,6 +79,7 @@ import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
+import mihon.data.cache.ChapterCache
 import mihon.domain.chapter.interactor.FilterChaptersForDownload
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import tachiyomi.core.common.i18n.stringResource
@@ -144,6 +148,7 @@ class MangaViewModel(
     private val sourceManager: SourceManager,
     private val refreshTracks: RefreshTracks,
     private val coverCache: CoverCache,
+    private val chapterCache: ChapterCache,
 ) : ViewModel() {
 
     private val subscriberGate = SubscriberGate()
@@ -190,6 +195,12 @@ class MangaViewModel(
     private val dialog = MutableStateFlow<Dialog?>(null)
 
     private val isRefreshingData = MutableStateFlow(false)
+
+    private val previewPages = MutableStateFlow<PreviewPagesState>(PreviewPagesState.Idle)
+    val previewPagesState: StateFlow<PreviewPagesState> = previewPages
+
+    private var previewLoadedChapterId: Long? = null
+    private var previewPagesJob: Job? = null
 
     private val downloadStates = MutableStateFlow(emptyMap<Long, Download.State>())
 
@@ -352,6 +363,76 @@ class MangaViewModel(
             )
             isRefreshingData.value = false
         }
+    }
+
+    fun loadFirstChapterPreviewPages(force: Boolean = false) {
+        val currentState = successState ?: return
+        val firstChapter = pickFirstChapter(currentState.chapters)
+        if (firstChapter == null) {
+            previewPages.value = if (currentState.isRefreshingData) {
+                PreviewPagesState.Loading
+            } else {
+                PreviewPagesState.Empty
+            }
+            return
+        }
+
+        if (
+            !force &&
+            previewLoadedChapterId == firstChapter.id &&
+            (previewPages.value is PreviewPagesState.Loaded || previewPages.value is PreviewPagesState.Loading)
+        ) {
+            return
+        }
+
+        val httpSource = currentState.source as? HttpSource
+        if (httpSource == null) {
+            previewLoadedChapterId = firstChapter.id
+            previewPages.value = PreviewPagesState.Empty
+            return
+        }
+
+        previewPagesJob?.cancel()
+        previewLoadedChapterId = firstChapter.id
+        previewPages.value = PreviewPagesState.Loading
+        previewPagesJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val cachedPages = if (!force) chapterCache.getPageList(firstChapter) else null
+                val rawPages = cachedPages ?: httpSource.getPageList(firstChapter.toSChapter())
+                val pages = rawPages.mapIndexed { index, page ->
+                    Page(index, page.url, page.imageUrl)
+                }
+                if (pages.isNotEmpty() && cachedPages == null) {
+                    chapterCache.putPageList(firstChapter, pages)
+                }
+                previewPages.value = if (pages.isEmpty()) {
+                    PreviewPagesState.Empty
+                } else {
+                    PreviewPagesState.Loaded(chapter = firstChapter, pages = pages)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                logcat(LogPriority.ERROR, e) { "Failed to load preview pages for ${firstChapter.name}" }
+                previewPages.value = PreviewPagesState.Error(
+                    with(context) { e.formattedMessage },
+                )
+            }
+        }
+    }
+
+    private fun pickFirstChapter(chapters: List<ChapterList.Item>): Chapter? {
+        val recognizedFirst = chapters
+            .filter { it.chapter.isRecognizedNumber }
+            .minWithOrNull(
+                compareBy<ChapterList.Item> { it.chapter.chapterNumber }
+                    .thenByDescending { it.chapter.sourceOrder },
+            )
+            ?.chapter
+        if (recognizedFirst != null) return recognizedFirst
+
+        return chapters.maxByOrNull { it.chapter.sourceOrder }?.chapter
+            ?: chapters.lastOrNull()?.chapter
     }
 
     private suspend fun fetchAllFromSource(
@@ -1182,7 +1263,9 @@ class MangaViewModel(
                 get() = excludedScanlators.intersect(availableScanlators).isNotEmpty()
 
             val filterActive: Boolean
-                get() = scanlatorFilterActive || manga.chaptersFiltered(downloadedOnly)
+                get() = scanlatorFilterActive ||
+                    manga.unreadFilter != TriState.DISABLED ||
+                    manga.downloadedFilter(downloadedOnly) != TriState.DISABLED
 
             /**
              * Applies the view filters to the list of chapters obtained from the database.
@@ -1192,15 +1275,33 @@ class MangaViewModel(
                 val isLocalManga = manga.isLocal()
                 val unreadFilter = manga.unreadFilter
                 val downloadedFilter = manga.downloadedFilter(downloadedOnly)
-                val bookmarkedFilter = manga.bookmarkedFilter
                 val chapterSort = getChapterSort(manga)
                 return asSequence()
                     .filter { (chapter) -> applyFilter(unreadFilter) { !chapter.read } }
-                    .filter { (chapter) -> applyFilter(bookmarkedFilter) { chapter.bookmark } }
                     .filter { applyFilter(downloadedFilter) { it.isDownloaded || isLocalManga } }
                     .sortedWith { (chapter1), (chapter2) -> chapterSort(chapter1, chapter2) }
             }
         }
+    }
+
+    sealed interface PreviewPagesState {
+        @Immutable
+        data object Idle : PreviewPagesState
+
+        @Immutable
+        data object Loading : PreviewPagesState
+
+        @Immutable
+        data class Loaded(
+            val chapter: Chapter,
+            val pages: List<Page>,
+        ) : PreviewPagesState
+
+        @Immutable
+        data object Empty : PreviewPagesState
+
+        @Immutable
+        data class Error(val message: String) : PreviewPagesState
     }
 }
 

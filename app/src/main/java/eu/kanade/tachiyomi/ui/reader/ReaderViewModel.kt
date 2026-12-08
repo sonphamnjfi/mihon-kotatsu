@@ -368,7 +368,12 @@ class ReaderViewModel(
                 )
 
                 chapterList = loadChapterList()
-                loadChapter(loader!!, chapterList.first { chapterId == it.chapter.id })
+                val initialChapter = chapterList.first { chapterId == it.chapter.id }
+                if (chapterPageIndex >= 0) {
+                    initialChapter.requestedPage = chapterPageIndex
+                    initialChapter.hasExplicitRequestedPage = true
+                }
+                loadChapter(loader!!, initialChapter)
             } catch (e: Throwable) {
                 if (e is CancellationException) {
                     throw e

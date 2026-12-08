@@ -82,6 +82,7 @@ fun MangaScreen(
         }
 
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val previewPagesState by viewModel.previewPagesState.collectAsStateWithLifecycle()
 
     if (state is MangaViewModel.State.Loading) {
         LoadingScreen()
@@ -105,6 +106,7 @@ fun MangaScreen(
 
     MangaScreen(
         state = successState,
+        previewPagesState = previewPagesState,
         snackbarHostState = viewModel.snackbarHostState,
         nextUpdate = successState.manga.expectedNextUpdate,
         isTabletUi = isTabletUi(),
@@ -112,6 +114,8 @@ fun MangaScreen(
         chapterSwipeEndAction = viewModel.chapterSwipeEndAction,
         navigateUp = navigator::pop,
         onChapterClicked = { openChapter(context, it) },
+        onPreviewPageClicked = { chapter, pageIndex -> openChapter(context, chapter, pageIndex) },
+        onLoadPreviewPages = viewModel::loadFirstChapterPreviewPages,
         onDownloadChapter = viewModel::runChapterDownloadActions.takeIf { !successState.source.isLocalOrStub() },
         downloadProgressProvider = viewModel::getDownloadProgress,
         onAddToLibraryClicked = {
@@ -165,7 +169,6 @@ fun MangaScreen(
             navigator.push(MigrationConfigRoute(successState.manga.id))
         }.takeIf { successState.manga.favorite },
         onEditNotesClicked = { navigator.push(MangaNotesRoute(mangaId = successState.manga.id)) },
-        onMultiBookmarkClicked = viewModel::bookmarkChapters,
         onMultiMarkAsReadClicked = viewModel::markChaptersRead,
         onMarkPreviousAsReadClicked = viewModel::markPreviousChapterRead,
         onMultiDeleteClicked = viewModel::showDeleteChapterDialog,
@@ -234,7 +237,6 @@ fun MangaScreen(
             downloadedOnly = successState.downloadedOnly,
             onDownloadFilterChanged = viewModel::setDownloadedFilter,
             onUnreadFilterChanged = viewModel::setUnreadFilter,
-            onBookmarkedFilterChanged = viewModel::setBookmarkedFilter,
             onSortModeChanged = viewModel::setSorting,
             onDisplayModeChanged = viewModel::setDisplayMode,
             onSetAsDefault = viewModel::setCurrentSettingsAsDefault,
@@ -297,8 +299,8 @@ private fun continueReading(context: Context, unreadChapter: Chapter?) {
     if (unreadChapter != null) openChapter(context, unreadChapter)
 }
 
-private fun openChapter(context: Context, chapter: Chapter) {
-    context.startActivity(ReaderActivity.newIntent(context, chapter.mangaId, chapter.id))
+private fun openChapter(context: Context, chapter: Chapter, pageIndex: Int = -1) {
+    context.startActivity(ReaderActivity.newIntent(context, chapter.mangaId, chapter.id, pageIndex))
 }
 
 private fun getMangaUrl(manga_: Manga?, source_: Source?): String? {

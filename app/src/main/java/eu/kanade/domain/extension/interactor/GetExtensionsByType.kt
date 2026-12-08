@@ -14,15 +14,17 @@ class GetExtensionsByType(
     private val extensionManager: ExtensionManager,
 ) {
 
-    fun subscribe(): Flow<Extensions> {
-        val enabledContentWarnings = preferences.enabledContentWarnings.get()
-
+    fun subscribe(
+        filterByEnabledLanguages: Boolean = true,
+        filterByEnabledContentWarnings: Boolean = true,
+    ): Flow<Extensions> {
         return combine(
             preferences.enabledLanguages.changes(),
+            preferences.enabledContentWarnings.changes(),
             extensionManager.loadedExtensionsFlow,
             extensionManager.notLoadedExtensionsFlow,
             extensionManager.availableExtensionsFlow,
-        ) { enabledLanguages, _loaded, _notLoaded, _available ->
+        ) { enabledLanguages, enabledContentWarnings, _loaded, _notLoaded, _available ->
             val byName = compareBy<Extension, String>(String.CASE_INSENSITIVE_ORDER) { it.name }
 
             val (loadedUpdates, loaded) = _loaded.partition { it.hasUpdate }
@@ -34,18 +36,22 @@ class GetExtensionsByType(
             val available = _available
                 .filter { extension ->
                     installedSignatures[extension.pkgName].orEmpty().none { extension.store.signingKey in it } &&
-                        extension.contentWarning in enabledContentWarnings
+                        (!filterByEnabledContentWarnings || extension.contentWarning in enabledContentWarnings)
                 }
                 .flatMap { ext ->
-                    ext.sources.filter { it.lang in enabledLanguages }
-                        .map {
-                            ext.copy(
-                                name = it.name,
-                                lang = it.lang,
-                                pkgName = "${ext.pkgName}-${it.id}",
-                                sources = listOf(it),
-                            )
-                        }
+                    val sources = if (filterByEnabledLanguages) {
+                        ext.sources.filter { it.lang in enabledLanguages }
+                    } else {
+                        ext.sources
+                    }
+                    sources.map {
+                        ext.copy(
+                            name = it.name,
+                            lang = it.lang,
+                            pkgName = "${ext.pkgName}-${it.id}",
+                            sources = listOf(it),
+                        )
+                    }
                 }
                 .sortedWith(
                     compareBy<Extension.Available, String>(String.CASE_INSENSITIVE_ORDER) { it.name }

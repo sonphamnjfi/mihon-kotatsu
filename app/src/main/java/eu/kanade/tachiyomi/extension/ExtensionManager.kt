@@ -9,6 +9,7 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.api.ExtensionUpdateNotifier
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.model.InstallStep
+import eu.kanade.tachiyomi.extension.util.BundledExtensionsBootstrapper
 import eu.kanade.tachiyomi.extension.util.ExtensionInstallReceiver
 import eu.kanade.tachiyomi.extension.util.ExtensionInstaller
 import eu.kanade.tachiyomi.extension.util.ExtensionLoader
@@ -61,6 +62,7 @@ class ExtensionManager(
     private val updateExtensionStores: UpdateExtensionStores,
     private val installer: ExtensionInstaller,
     private val extensionUpdateNotifier: ExtensionUpdateNotifier,
+    private val bundledExtensionsBootstrapper: BundledExtensionsBootstrapper,
 ) {
 
     private val initialized = CompletableDeferred<Unit>()
@@ -95,6 +97,7 @@ class ExtensionManager(
 
     init {
         scope.launch(Dispatchers.IO) {
+            bundledExtensionsBootstrapper.bootstrapIfNeeded()
             loadExtensions()
             ExtensionInstallReceiver(InstallationListener(), scope).register(context)
 

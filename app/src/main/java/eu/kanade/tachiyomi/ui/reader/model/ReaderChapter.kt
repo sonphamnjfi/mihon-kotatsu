@@ -29,6 +29,8 @@ data class ReaderChapter(private val loadedChapter: Chapter) {
 
     var requestedPage: Int = 0
 
+    var hasExplicitRequestedPage: Boolean = false
+
     private var references = 0
 
     fun update(transform: (Chapter) -> Chapter) {
