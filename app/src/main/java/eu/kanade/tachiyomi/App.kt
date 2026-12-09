@@ -48,6 +48,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 import logcat.AndroidLogcatLogger
 import logcat.LogPriority
 import logcat.LogcatLogger
@@ -63,6 +64,7 @@ import org.conscrypt.Conscrypt
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.category.interactor.SeedDefaultCategories
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.presentation.widget.WidgetManager
 import uy.kohesive.injekt.Injekt
@@ -98,6 +100,8 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
     @Inject private lateinit var widgetManager: WidgetManager
 
     @Inject private lateinit var migrations: Set<Migration>
+
+    @Inject private lateinit var seedDefaultCategories: SeedDefaultCategories
 
     @Inject @AppCoroutineScope
     private lateinit var scope: CoroutineScope
@@ -163,6 +167,14 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         }
 
         initializeMigrator()
+
+        scope.launch(Dispatchers.IO) {
+            try {
+                seedDefaultCategories.await()
+            } catch (e: Exception) {
+                logcat(LogPriority.ERROR, e) { "Failed to seed default categories" }
+            }
+        }
     }
 
     private fun initializeMigrator() {

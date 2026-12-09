@@ -32,6 +32,7 @@ import eu.kanade.tachiyomi.ui.browse.migration.search.MigrateSourceSearchScreen
 import eu.kanade.tachiyomi.ui.browse.source.SourcesFilterScreen
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
+import eu.kanade.tachiyomi.ui.category.CategoryEditScreen
 import eu.kanade.tachiyomi.ui.category.CategoryScreen
 import eu.kanade.tachiyomi.ui.deeplink.DeepLinkScreen
 import eu.kanade.tachiyomi.ui.download.DownloadQueueScreen
@@ -123,6 +124,9 @@ fun EntryProviderScope<NavKey>.appEntries() {
 
     entry<CategoryRoute> {
         CategoryScreen()
+    }
+    entry<CategoryEditRoute> { route ->
+        CategoryEditScreen(route.categoryId)
     }
     entry<DownloadQueueRoute> {
         DownloadQueueScreen()

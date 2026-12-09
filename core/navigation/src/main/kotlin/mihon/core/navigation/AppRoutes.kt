@@ -89,6 +89,13 @@ data class SourcePreferencesRoute(val sourceId: Long) : NavKey
 data object CategoryRoute : NavKey
 
 @Serializable
+data class CategoryEditRoute(val categoryId: Long = NEW_CATEGORY_ID) : NavKey {
+    companion object {
+        const val NEW_CATEGORY_ID = -1L
+    }
+}
+
+@Serializable
 data object DownloadQueueRoute : NavKey
 
 @Serializable

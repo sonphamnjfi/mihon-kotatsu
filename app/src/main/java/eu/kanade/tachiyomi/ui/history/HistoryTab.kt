@@ -78,6 +78,7 @@ fun HistoryTab() {
         is HistoryViewModel.Dialog.ChangeCategory -> {
             ChangeCategoryDialog(
                 initialSelection = dialog.initialSelection,
+                manga = dialog.manga,
                 onDismissRequest = onDismissRequest,
                 onEditCategories = { navigator.push(CategoryRoute) },
                 onConfirm = { include, _ ->

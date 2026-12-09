@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.category.visualName
 import tachiyomi.domain.category.model.Category
@@ -20,11 +21,14 @@ internal fun LibraryTabs(
     val currentPageIndex = pagerState.currentPage.coerceAtMost(categories.lastIndex)
     PrimaryScrollableTabRow(
         selectedTabIndex = currentPageIndex,
-        edgePadding = 0.dp,
+        edgePadding = 12.dp,
+        containerColor = Color.Transparent,
+        divider = {},
     ) {
         categories.forEachIndexed { index, category ->
+            val selected = currentPageIndex == index
             Tab(
-                selected = currentPageIndex == index,
+                selected = selected,
                 onClick = { onTabItemClick(index) },
                 text = {
                     TabText(
@@ -32,7 +36,8 @@ internal fun LibraryTabs(
                         badgeCount = getItemCountForCategory(category),
                     )
                 },
-                unselectedContentColor = MaterialTheme.colorScheme.onSurface,
+                selectedContentColor = MaterialTheme.colorScheme.primary,
+                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

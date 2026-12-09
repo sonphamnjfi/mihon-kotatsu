@@ -122,11 +122,7 @@ fun MangaScreen(
         onDownloadChapter = viewModel::runChapterDownloadActions.takeIf { !successState.source.isLocalOrStub() },
         downloadProgressProvider = viewModel::getDownloadProgress,
         onAddToLibraryClicked = {
-            if (successState.manga.favorite) {
-                viewModel.showRemoveFromLibraryDialog()
-            } else {
-                viewModel.toggleFavorite()
-            }
+            viewModel.openFavoriteCategoryDialog()
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         },
         onWebViewClicked = {
@@ -211,10 +207,11 @@ fun MangaScreen(
         is MangaViewModel.Dialog.ChangeCategory -> {
             ChangeCategoryDialog(
                 initialSelection = dialog.initialSelection,
+                manga = dialog.manga,
                 onDismissRequest = onDismissRequest,
                 onEditCategories = { navigator.push(CategoryRoute) },
                 onConfirm = { include, _ ->
-                    viewModel.moveMangaToCategoriesAndAddToLibrary(dialog.manga, include)
+                    viewModel.saveFavoriteCategories(dialog.manga, include)
                 },
             )
         }
@@ -232,7 +229,7 @@ fun MangaScreen(
             DuplicateMangaDialog(
                 duplicates = dialog.duplicates,
                 onDismissRequest = onDismissRequest,
-                onConfirm = { viewModel.toggleFavorite(onRemoved = {}, checkDuplicate = false) },
+                onConfirm = { viewModel.openFavoriteCategoryDialog(checkDuplicate = false) },
                 onOpenManga = { navigator.push(MangaRoute(it.id)) },
                 onMigrate = { viewModel.showMigrateDialog(it) },
             )

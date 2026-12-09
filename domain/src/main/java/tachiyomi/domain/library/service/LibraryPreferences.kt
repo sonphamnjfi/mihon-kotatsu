@@ -6,6 +6,7 @@ import dev.zacsweers.metro.SingleIn
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.TriState
+import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.core.common.preference.getEnum
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.library.model.LibrarySort
@@ -135,7 +136,22 @@ class LibraryPreferences(
 
     val categoryNumberOfItems: Preference<Boolean> = preferenceStore.getBoolean("display_number_of_items", false)
 
-    val categorizedDisplaySettings: Preference<Boolean> = preferenceStore.getBoolean("categorized_display", false)
+    val categorizedDisplaySettings: Preference<Boolean> = preferenceStore.getBoolean("categorized_display", true)
+
+    val hiddenCategories: Preference<Set<String>> = preferenceStore.getStringSet(
+        LIBRARY_HIDDEN_CATEGORIES_PREF_KEY,
+        emptySet(),
+    )
+
+    val showAllFavoritesCategory: Preference<Boolean> = preferenceStore.getBoolean(
+        "library_show_all_favorites_tab",
+        false,
+    )
+
+    val defaultCategoriesSeeded: Preference<Boolean> = preferenceStore.getBoolean(
+        Preference.appStateKey("kotatsu_default_categories_seeded_v1"),
+        false,
+    )
 
     val updateCategories: Preference<Set<String>> = preferenceStore.getStringSet(
         LIBRARY_UPDATE_CATEGORIES_PREF_KEY,
@@ -146,6 +162,43 @@ class LibraryPreferences(
         LIBRARY_UPDATE_CATEGORIES_EXCLUDE_PREF_KEY,
         emptySet(),
     )
+
+    fun isCategoryCheckNewChaptersEnabled(
+        categoryId: Long,
+        included: Set<String> = updateCategories.get(),
+        excluded: Set<String> = updateCategoriesExclude.get(),
+    ): Boolean {
+        val id = categoryId.toString()
+        return id !in excluded && (included.isEmpty() || id in included)
+    }
+
+    fun setCategoryCheckNewChapters(categoryId: Long, enabled: Boolean) {
+        val id = categoryId.toString()
+        updateCategoriesExclude.getAndSet { current ->
+            if (enabled) current - id else current + id
+        }
+        updateCategories.getAndSet { current ->
+            when {
+                !enabled -> current - id
+                current.isNotEmpty() -> current + id
+                else -> current
+            }
+        }
+    }
+
+    fun isCategoryVisibleOnShelf(
+        categoryId: Long,
+        hidden: Set<String> = hiddenCategories.get(),
+    ): Boolean {
+        return categoryId.toString() !in hidden
+    }
+
+    fun setCategoryVisibleOnShelf(categoryId: Long, visible: Boolean) {
+        val id = categoryId.toString()
+        hiddenCategories.getAndSet { current ->
+            if (visible) current - id else current + id
+        }
+    }
 
     // endregion
 
@@ -249,10 +302,12 @@ class LibraryPreferences(
         const val DEFAULT_CATEGORY_PREF_KEY = "default_category"
         private const val LIBRARY_UPDATE_CATEGORIES_PREF_KEY = "library_update_categories"
         private const val LIBRARY_UPDATE_CATEGORIES_EXCLUDE_PREF_KEY = "library_update_categories_exclude"
+        private const val LIBRARY_HIDDEN_CATEGORIES_PREF_KEY = "library_hidden_categories"
         val categoryPreferenceKeys = setOf(
             DEFAULT_CATEGORY_PREF_KEY,
             LIBRARY_UPDATE_CATEGORIES_PREF_KEY,
             LIBRARY_UPDATE_CATEGORIES_EXCLUDE_PREF_KEY,
+            LIBRARY_HIDDEN_CATEGORIES_PREF_KEY,
         )
     }
 }

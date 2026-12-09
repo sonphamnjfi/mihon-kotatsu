@@ -13,6 +13,7 @@ import eu.kanade.presentation.category.components.CategoryDeleteDialog
 import eu.kanade.presentation.category.components.CategoryRenameDialog
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.flow.collectLatest
+import mihon.core.navigation.CategoryEditRoute
 import mihon.core.navigation.LocalNavigator
 import tachiyomi.presentation.core.screens.LoadingScreen
 
@@ -33,9 +34,9 @@ fun CategoryScreen() {
 
     CategoryScreen(
         state = successState,
-        onClickCreate = { viewModel.showDialog(CategoryDialog.Create) },
-        onClickRename = { viewModel.showDialog(CategoryDialog.Rename(it)) },
-        onClickDelete = { viewModel.showDialog(CategoryDialog.Delete(it)) },
+        onClickCreate = { navigator.push(CategoryEditRoute(CategoryEditRoute.NEW_CATEGORY_ID)) },
+        onClickEdit = { navigator.push(CategoryEditRoute(it.id)) },
+        onToggleAllFavoritesVisibility = viewModel::toggleShowAllFavoritesTab,
         onChangeOrder = viewModel::changeOrder,
         navigateUp = navigator::pop,
     )
@@ -46,14 +47,14 @@ fun CategoryScreen() {
             CategoryCreateDialog(
                 onDismissRequest = viewModel::dismissDialog,
                 onCreate = viewModel::createCategory,
-                categories = successState.categories.fastMap { it.name },
+                categories = successState.items.fastMap { it.category.name },
             )
         }
         is CategoryDialog.Rename -> {
             CategoryRenameDialog(
                 onDismissRequest = viewModel::dismissDialog,
                 onRename = { viewModel.renameCategory(dialog.category, it) },
-                categories = successState.categories.fastMap { it.name },
+                categories = successState.items.fastMap { it.category.name },
                 category = dialog.category.name,
             )
         }

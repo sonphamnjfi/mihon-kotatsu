@@ -109,6 +109,7 @@ import mihon.core.metro.metroGraph
 import mihon.core.migration.Migrator
 import mihon.core.navigation.AssistContentManager
 import mihon.core.navigation.BrowseSourceRoute
+import mihon.core.navigation.CategoryRoute
 import mihon.core.navigation.DeepLinkRoute
 import mihon.core.navigation.ExtensionStoresRoute
 import mihon.core.navigation.GlobalSearchRoute
@@ -653,6 +654,11 @@ class MainActivity : BaseActivity() {
             Constants.SHORTCUT_DOWNLOADS -> {
                 navigator.popToRoot()
                 TabEvent.More(toDownloads = true)
+            }
+            Constants.SHORTCUT_CATEGORIES -> {
+                navigator.popToRoot()
+                navigator.push(CategoryRoute)
+                null
             }
             Intent.ACTION_APPLICATION_PREFERENCES -> {
                 navigator.popToRoot()

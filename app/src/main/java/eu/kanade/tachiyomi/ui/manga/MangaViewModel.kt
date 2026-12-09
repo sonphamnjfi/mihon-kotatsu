@@ -566,6 +566,75 @@ class MangaViewModel(
 
     // Manga info - start
 
+    fun openFavoriteCategoryDialog(checkDuplicate: Boolean = true) {
+        val manga = successState?.manga ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            if (!manga.favorite && checkDuplicate) {
+                val duplicates = getDuplicateLibraryManga(manga)
+                if (duplicates.isNotEmpty()) {
+                    dialog.value = Dialog.DuplicateManga(manga, duplicates)
+                    return@launch
+                }
+            }
+
+            val categories = getCategories()
+            if (categories.isEmpty()) {
+                toggleFavorite(
+                    onRemoved = {
+                        viewModelScope.launch {
+                            if (!hasDownloads()) return@launch
+                            val result = snackbarHostState.showSnackbar(
+                                message = context.stringResource(MR.strings.delete_downloads_for_manga),
+                                actionLabel = context.stringResource(MR.strings.action_delete),
+                                withDismissAction = true,
+                            )
+                            if (result == SnackbarResult.ActionPerformed) {
+                                deleteDownloads()
+                            }
+                        }
+                    },
+                    checkDuplicate = false,
+                )
+            } else {
+                val selection = getMangaCategoryIds(manga)
+                dialog.value = Dialog.ChangeCategory(
+                    manga = manga,
+                    initialSelection = categories.mapAsCheckboxState { it.id in selection },
+                )
+            }
+        }
+    }
+
+    fun saveFavoriteCategories(manga: Manga, selectedCategoryIds: List<Long>) {
+        val state = successState ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            if (selectedCategoryIds.isNotEmpty()) {
+                setMangaCategories.await(manga.id, selectedCategoryIds)
+                if (!manga.favorite) {
+                    val added = updateManga.awaitUpdateFavorite(manga.id, true)
+                    if (added) {
+                        appScope.launch { addTracks.bindEnhancedTrackers(manga, state.source) }
+                    }
+                }
+            } else {
+                setMangaCategories.await(manga.id, emptyList())
+                if (manga.favorite && updateManga.awaitUpdateFavorite(manga.id, false)) {
+                    manga.removeCovers(coverCache)
+                    if (hasDownloads()) {
+                        val result = snackbarHostState.showSnackbar(
+                            message = context.stringResource(MR.strings.delete_downloads_for_manga),
+                            actionLabel = context.stringResource(MR.strings.action_delete),
+                            withDismissAction = true,
+                        )
+                        if (result == SnackbarResult.ActionPerformed) {
+                            deleteDownloads()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     fun toggleFavorite() {
         toggleFavorite(
             onRemoved = {

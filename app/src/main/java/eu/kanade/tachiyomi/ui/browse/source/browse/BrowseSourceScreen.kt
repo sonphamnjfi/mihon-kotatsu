@@ -280,11 +280,17 @@ fun BrowseSourceScreen(
         is BrowseSourceViewModel.Dialog.ChangeMangaCategory -> {
             ChangeCategoryDialog(
                 initialSelection = dialog.initialSelection,
+                manga = dialog.manga,
                 onDismissRequest = onDismissRequest,
                 onEditCategories = { navigator.push(CategoryRoute) },
                 onConfirm = { include, _ ->
-                    viewModel.changeMangaFavorite(dialog.manga)
-                    viewModel.moveMangaToCategories(dialog.manga, include)
+                    val shouldBeFavorite = include.isNotEmpty()
+                    if (shouldBeFavorite != dialog.manga.favorite) {
+                        viewModel.changeMangaFavorite(dialog.manga)
+                    }
+                    if (shouldBeFavorite || dialog.manga.favorite) {
+                        viewModel.moveMangaToCategories(dialog.manga, include)
+                    }
                 },
             )
         }

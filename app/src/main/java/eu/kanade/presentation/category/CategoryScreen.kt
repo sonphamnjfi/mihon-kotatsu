@@ -1,6 +1,5 @@
 package eu.kanade.presentation.category
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -8,33 +7,36 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Modifier
-import eu.kanade.presentation.category.components.CategoryFloatingActionButton
+import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.category.components.AllFavoritesCategoryItem
 import eu.kanade.presentation.category.components.CategoryListItem
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.tachiyomi.ui.category.CategoryListModel
 import eu.kanade.tachiyomi.ui.category.CategoryScreenState
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Add
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import tachiyomi.domain.category.model.Category
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
-import tachiyomi.presentation.core.components.material.padding
-import tachiyomi.presentation.core.components.material.topSmallPaddingValues
 import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.util.plus
 
 @Composable
 fun CategoryScreen(
     state: CategoryScreenState.Success,
     onClickCreate: () -> Unit,
-    onClickRename: (Category) -> Unit,
-    onClickDelete: (Category) -> Unit,
+    onClickEdit: (Category) -> Unit,
+    onToggleAllFavoritesVisibility: () -> Unit,
     onChangeOrder: (Category, Int) -> Unit,
     navigateUp: () -> Unit,
 ) {
@@ -42,32 +44,30 @@ fun CategoryScreen(
     Scaffold(
         topBar = { scrollBehavior ->
             AppBar(
-                title = stringResource(MR.strings.action_edit_categories),
+                title = stringResource(MR.strings.kotatsu_manage_categories),
                 navigateUp = navigateUp,
                 scrollBehavior = scrollBehavior,
             )
         },
         floatingActionButton = {
-            CategoryFloatingActionButton(
-                lazyListState = lazyListState,
-                onCreate = onClickCreate,
-            )
+            FloatingActionButton(
+                onClick = onClickCreate,
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            ) {
+                Icon(
+                    imageVector = MaterialSymbols.Rounded.Add,
+                    contentDescription = stringResource(MR.strings.kotatsu_create_list),
+                )
+            }
         },
     ) { paddingValues ->
-        if (state.isEmpty) {
-            EmptyScreen(
-                stringRes = MR.strings.information_empty_category,
-                modifier = Modifier.padding(paddingValues),
-            )
-            return@Scaffold
-        }
-
         CategoryContent(
-            categories = state.categories,
+            state = state,
             lazyListState = lazyListState,
             paddingValues = paddingValues,
-            onClickRename = onClickRename,
-            onClickDelete = onClickDelete,
+            onClickEdit = onClickEdit,
+            onToggleAllFavoritesVisibility = onToggleAllFavoritesVisibility,
             onChangeOrder = onChangeOrder,
         )
     }
@@ -75,49 +75,61 @@ fun CategoryScreen(
 
 @Composable
 private fun CategoryContent(
-    categories: List<Category>,
+    state: CategoryScreenState.Success,
     lazyListState: LazyListState,
     paddingValues: PaddingValues,
-    onClickRename: (Category) -> Unit,
-    onClickDelete: (Category) -> Unit,
+    onClickEdit: (Category) -> Unit,
+    onToggleAllFavoritesVisibility: () -> Unit,
     onChangeOrder: (Category, Int) -> Unit,
 ) {
-    val categoriesState = remember { categories.toMutableStateList() }
+    val categoriesState = remember { state.items.toMutableStateList() }
     val reorderableState = rememberReorderableLazyListState(lazyListState, paddingValues) { from, to ->
-        val item = categoriesState.removeAt(from.index)
-        categoriesState.add(to.index, item)
-        onChangeOrder(item, to.index)
+        val fromIndex = categoriesState.indexOfFirst { it.category.key == from.key }
+        val toIndex = categoriesState.indexOfFirst { it.category.key == to.key }
+        if (fromIndex != -1 && toIndex != -1) {
+            val item = categoriesState.removeAt(fromIndex)
+            categoriesState.add(toIndex, item)
+            onChangeOrder(item.category, toIndex)
+        }
     }
 
-    LaunchedEffect(categories) {
+    LaunchedEffect(state.items) {
         if (!reorderableState.isAnyItemDragging) {
             categoriesState.clear()
-            categoriesState.addAll(categories)
+            categoriesState.addAll(state.items)
         }
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(bottom = 0.dp),
         state = lazyListState,
-        contentPadding = paddingValues +
-            topSmallPaddingValues +
-            PaddingValues(horizontal = MaterialTheme.padding.medium),
-        verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+        contentPadding = paddingValues + PaddingValues(top = 4.dp, bottom = 88.dp),
     ) {
+        item(key = ALL_FAVORITES_HEADER_KEY) {
+            AllFavoritesCategoryItem(
+                mangaCount = state.allFavoritesCount,
+                previewCovers = state.allFavoritesCovers,
+                visibleOnShelf = state.showAllFavoritesTab,
+                onToggleVisibility = onToggleAllFavoritesVisibility,
+            )
+        }
         items(
             items = categoriesState,
-            key = { category -> category.key },
-        ) { category ->
-            ReorderableItem(reorderableState, category.key) {
+            key = { item: CategoryListModel -> item.category.key },
+        ) { item ->
+            ReorderableItem(reorderableState, item.category.key) {
                 CategoryListItem(
                     modifier = Modifier.animateItem(),
-                    category = category,
-                    onRename = { onClickRename(category) },
-                    onDelete = { onClickDelete(category) },
+                    item = item,
+                    onEdit = { onClickEdit(item.category) },
                 )
             }
         }
     }
 }
+
+private const val ALL_FAVORITES_HEADER_KEY = "all_favorites_category_header"
 
 private val Category.key inline get() = "category-$id"

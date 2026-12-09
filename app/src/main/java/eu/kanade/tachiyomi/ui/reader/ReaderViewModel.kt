@@ -49,6 +49,7 @@ import eu.kanade.tachiyomi.util.chapter.filterDownloaded
 import eu.kanade.tachiyomi.util.chapter.removeDuplicates
 import eu.kanade.tachiyomi.util.editCover
 import eu.kanade.tachiyomi.util.lang.byteSize
+import eu.kanade.tachiyomi.util.removeCovers
 import eu.kanade.tachiyomi.util.storage.DiskUtil
 import eu.kanade.tachiyomi.util.storage.cacheImageDir
 import eu.kanade.tachiyomi.util.system.activeNetworkState
@@ -76,8 +77,13 @@ import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.core.metro.AppCoroutineScope
 import mihon.data.cache.ChapterCache
+import tachiyomi.core.common.preference.CheckboxState
+import tachiyomi.core.common.preference.mapAsCheckboxState
 import tachiyomi.core.common.preference.toggle
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.category.interactor.GetCategories
+import tachiyomi.domain.category.interactor.SetMangaCategories
+import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.interactor.UpdateChapter
 import tachiyomi.domain.chapter.model.Chapter
@@ -121,6 +127,8 @@ class ReaderViewModel(
     private val updateChapter: UpdateChapter,
     private val setMangaViewerFlags: SetMangaViewerFlags,
     private val getIncognitoState: GetIncognitoState,
+    private val getCategories: GetCategories,
+    private val setMangaCategories: SetMangaCategories,
     private val libraryPreferences: LibraryPreferences,
     private val coverManager: LocalCoverManager,
     private val updateManga: UpdateManga,
@@ -943,6 +951,53 @@ class ReaderViewModel(
         mutableState.update { it.copy(dialog = Dialog.Settings) }
     }
 
+    fun openFavoriteCategoryDialog() {
+        val currentManga = manga ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val latestManga = getManga.await(currentManga.id) ?: currentManga
+            val categories = getCategories.await().filterNot { it.isSystemCategory }
+            if (categories.isEmpty()) {
+                val newFavorite = !latestManga.favorite
+                if (updateManga.awaitUpdateFavorite(latestManga.id, newFavorite)) {
+                    if (!newFavorite) {
+                        latestManga.removeCovers(coverCache)
+                    }
+                    val updatedManga = getManga.await(latestManga.id)
+                    mutableState.update { it.copy(manga = updatedManga ?: latestManga) }
+                }
+            } else {
+                val selection = getCategories.await(latestManga.id).map { it.id }
+                mutableState.update {
+                    it.copy(
+                        manga = latestManga,
+                        dialog = Dialog.ChangeCategory(
+                            manga = latestManga,
+                            initialSelection = categories.mapAsCheckboxState { cat -> cat.id in selection },
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun saveFavoriteCategories(manga: Manga, selectedCategoryIds: List<Long>) {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (selectedCategoryIds.isNotEmpty()) {
+                setMangaCategories.await(manga.id, selectedCategoryIds)
+                if (!manga.favorite) {
+                    updateManga.awaitUpdateFavorite(manga.id, true)
+                }
+            } else {
+                setMangaCategories.await(manga.id, emptyList())
+                if (manga.favorite && updateManga.awaitUpdateFavorite(manga.id, false)) {
+                    manga.removeCovers(coverCache)
+                }
+            }
+            val updatedManga = getManga.await(manga.id)
+            mutableState.update { it.copy(manga = updatedManga ?: manga) }
+        }
+    }
+
     fun closeDialog() {
         mutableState.update { it.copy(dialog = null) }
     }
@@ -1124,6 +1179,10 @@ class ReaderViewModel(
         data object ReadingModeSelect : Dialog
         data object OrientationModeSelect : Dialog
         data class PageActions(val page: ReaderPage) : Dialog
+        data class ChangeCategory(
+            val manga: Manga,
+            val initialSelection: List<CheckboxState<Category>>,
+        ) : Dialog
     }
 
     sealed interface Event {

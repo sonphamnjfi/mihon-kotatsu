@@ -10,12 +10,14 @@ import tachiyomi.presentation.core.i18n.stringResource
 val Category.visualName: String
     @Composable
     get() = when {
+        isAllFavoritesCategory -> stringResource(MR.strings.kotatsu_category_all_tab)
         isSystemCategory -> stringResource(MR.strings.label_default)
         else -> name
     }
 
 fun Category.visualName(context: Context): String =
     when {
+        isAllFavoritesCategory -> context.stringResource(MR.strings.kotatsu_category_all_tab)
         isSystemCategory -> context.stringResource(MR.strings.label_default)
         else -> name
     }

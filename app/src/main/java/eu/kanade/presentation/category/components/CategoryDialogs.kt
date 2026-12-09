@@ -1,17 +1,22 @@
 package eu.kanade.presentation.category.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -19,6 +24,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,10 +33,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import eu.kanade.core.preference.asToggleableState
 import eu.kanade.presentation.category.visualName
+import eu.kanade.presentation.manga.components.MangaCover
+import mihon.app.di.appGraph
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.roundedfilled.VisibilityOff
 import tachiyomi.core.common.preference.CheckboxState
 import tachiyomi.domain.category.model.Category
+import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
@@ -190,10 +204,13 @@ fun ChangeCategoryDialog(
     onDismissRequest: () -> Unit,
     onEditCategories: () -> Unit,
     onConfirm: (List<Long>, List<Long>) -> Unit,
+    manga: Manga? = null,
 ) {
     if (initialSelection.isEmpty()) {
         AlertDialog(
             onDismissRequest = onDismissRequest,
+            shape = RoundedCornerShape(28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             confirmButton = {
                 tachiyomi.presentation.core.components.material.TextButton(
                     onClick = {
@@ -213,21 +230,29 @@ fun ChangeCategoryDialog(
         )
         return
     }
-    var selection by remember { mutableStateOf(initialSelection) }
+    val context = LocalContext.current
+    val libraryPreferences = remember { context.appGraph.libraryPreferences }
+    val includedCategories by libraryPreferences.updateCategories.changes()
+        .collectAsState(initial = libraryPreferences.updateCategories.get())
+    val excludedCategories by libraryPreferences.updateCategoriesExclude.changes()
+        .collectAsState(initial = libraryPreferences.updateCategoriesExclude.get())
+    val hiddenCategories by libraryPreferences.hiddenCategories.changes()
+        .collectAsState(initial = libraryPreferences.hiddenCategories.get())
+
+    var selection by remember(initialSelection) { mutableStateOf(initialSelection) }
     AlertDialog(
         onDismissRequest = onDismissRequest,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         confirmButton = {
-            Row {
+            Row(modifier = Modifier.fillMaxWidth()) {
                 tachiyomi.presentation.core.components.material.TextButton(onClick = {
                     onDismissRequest()
                     onEditCategories()
                 }) {
-                    Text(text = stringResource(MR.strings.action_edit))
+                    Text(text = stringResource(MR.strings.kotatsu_category_manage))
                 }
                 Spacer(modifier = Modifier.weight(1f))
-                tachiyomi.presentation.core.components.material.TextButton(onClick = onDismissRequest) {
-                    Text(text = stringResource(MR.strings.action_cancel))
-                }
                 tachiyomi.presentation.core.components.material.TextButton(
                     onClick = {
                         onDismissRequest()
@@ -241,12 +266,33 @@ fun ChangeCategoryDialog(
                         )
                     },
                 ) {
-                    Text(text = stringResource(MR.strings.action_ok))
+                    Text(text = stringResource(MR.strings.kotatsu_done))
                 }
             }
         },
         title = {
-            Text(text = stringResource(MR.strings.action_move_category))
+            if (manga != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    MangaCover.Book(
+                        data = manga,
+                        modifier = Modifier.width(48.dp),
+                        shape = RoundedCornerShape(8.dp),
+                    )
+                    Text(
+                        text = manga.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            } else {
+                Text(text = stringResource(MR.strings.action_move_category))
+            }
         },
         text = {
             Column(
@@ -261,6 +307,16 @@ fun ChangeCategoryDialog(
                             selection = mutableList.toList()
                         }
                     }
+                    val category = checkbox.value
+                    val checkNewChapters = libraryPreferences.isCategoryCheckNewChaptersEnabled(
+                        categoryId = category.id,
+                        included = includedCategories,
+                        excluded = excludedCategories,
+                    )
+                    val visibleOnShelf = libraryPreferences.isCategoryVisibleOnShelf(
+                        categoryId = category.id,
+                        hidden = hiddenCategories,
+                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -282,10 +338,36 @@ fun ChangeCategoryDialog(
                             }
                         }
 
-                        Text(
-                            text = checkbox.value.visualName,
-                            modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
-                        )
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = MaterialTheme.padding.small),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = category.visualName,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (checkNewChapters) {
+                                Icon(
+                                    imageVector = CategoryIcons.NotificationsOutline,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                            if (!visibleOnShelf) {
+                                Icon(
+                                    imageVector = MaterialSymbols.RoundedFilled.VisibilityOff,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }

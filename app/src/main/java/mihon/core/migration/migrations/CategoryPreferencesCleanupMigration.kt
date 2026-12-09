@@ -31,6 +31,7 @@ class CategoryPreferencesCleanupMigration(
         val categoryPreferences = listOf(
             libraryPreferences.updateCategories,
             libraryPreferences.updateCategoriesExclude,
+            libraryPreferences.hiddenCategories,
             downloadPreferences.removeExcludeCategories,
             downloadPreferences.downloadNewChapterCategories,
             downloadPreferences.downloadNewChapterCategoriesExclude,

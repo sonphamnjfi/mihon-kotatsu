@@ -117,11 +117,11 @@ class LibraryViewModel(
         ::DisplayPreferences,
     )
 
-    private val hasActiveFilters = combine(
+    private val filterStatus = combine(
         getLibraryItemPreferencesFlow(),
         getTrackingFiltersFlow(),
     ) { prefs, trackFilters ->
-        listOf(
+        val hasActive = listOf(
             prefs.filterDownloaded,
             prefs.filterUnread,
             prefs.filterStarted,
@@ -131,6 +131,15 @@ class LibraryViewModel(
             *trackFilters.values.toTypedArray(),
         )
             .any { it != TriState.DISABLED }
+        FilterStatus(
+            hasActiveFilters = hasActive,
+            quickFilters = QuickFilters(
+                downloaded = prefs.globalFilterDownloaded || prefs.filterDownloaded == TriState.ENABLED_IS,
+                newChapters = prefs.filterUnread == TriState.ENABLED_IS,
+                completed = prefs.filterCompleted == TriState.ENABLED_IS,
+                reading = prefs.filterStarted == TriState.ENABLED_IS,
+            ),
+        )
     }
         .distinctUntilChanged()
 
@@ -143,15 +152,30 @@ class LibraryViewModel(
         .distinctUntilChanged()
         .flatMapLatest { needsTracks -> if (needsTracks) getTracksPerManga.subscribe() else flowOf(emptyMap()) }
 
+    private fun categoryShelfPreferencesFlow(): Flow<CategoryShelfPreferences> {
+        return combine(
+            libraryPreferences.hiddenCategories.changes(),
+            libraryPreferences.showAllFavoritesCategory.changes(),
+            libraryPreferences.sortingMode.changes(),
+        ) { hidden, showAll, sort ->
+            CategoryShelfPreferences(
+                hiddenCategoryIds = hidden.mapNotNull { it.toLongOrNull() }.toSet(),
+                showAllFavoritesTab = showAll,
+                globalSort = sort,
+            )
+        }
+            .distinctUntilChanged()
+    }
+
     // Shared separately so search, selection and dialog changes still reach [state] before the
     // first query result
     private val library = combine(
         searchQuery.debounce(0.25.seconds),
-        getCategories.subscribe(),
+        combine(getCategories.subscribe(), categoryShelfPreferencesFlow(), ::Pair),
         getFavoritesFlow(),
         combine(tracks, getTrackingFiltersFlow(), ::Pair),
         getLibraryItemPreferencesFlow(),
-    ) { searchQuery, categories, favorites, (tracksMap, trackingFilters), itemPreferences ->
+    ) { searchQuery, (categories, shelfPrefs), favorites, (tracksMap, trackingFilters), itemPreferences ->
         val showSystemCategory = favorites.any { it.libraryManga.categories.contains(0) }
         val filteredFavorites = favorites
             .applyFilters(tracksMap, trackingFilters, itemPreferences)
@@ -171,6 +195,9 @@ class LibraryViewModel(
             favorites = filteredFavorites,
             tracksMap = tracksMap,
             loggedInTrackerIds = trackingFilters.keys,
+            hiddenCategoryIds = shelfPrefs.hiddenCategoryIds,
+            showAllFavoritesTab = shelfPrefs.showAllFavoritesTab,
+            globalSort = shelfPrefs.globalSort,
         )
     }
         .distinctUntilChanged()
@@ -178,7 +205,7 @@ class LibraryViewModel(
             Library(
                 data = data,
                 groupedFavorites = data.favorites
-                    .applyGrouping(data.categories, data.showSystemCategory)
+                    .applyGrouping(data)
                     .applySort(data.favoritesById, data.tracksMap, data.loggedInTrackerIds),
             )
         }
@@ -188,13 +215,14 @@ class LibraryViewModel(
     val state: StateFlow<State> = combine(
         library,
         combine(searchQuery, selection, dialog, ::Triple),
-        combine(activeCategoryIndex, displayPreferences, hasActiveFilters, ::Triple),
-    ) { library, (searchQuery, selection, dialog), (activeCategoryIndex, display, hasActiveFilters) ->
+        combine(activeCategoryIndex, displayPreferences, filterStatus, ::Triple),
+    ) { library, (searchQuery, selection, dialog), (activeCategoryIndex, display, filters) ->
         State(
             isLoading = library == null,
             searchQuery = searchQuery,
             selection = selection,
-            hasActiveFilters = hasActiveFilters,
+            hasActiveFilters = filters.hasActiveFilters,
+            quickFilters = filters.quickFilters,
             showCategoryTabs = display.showCategoryTabs,
             showMangaCount = display.showMangaCount,
             showMangaContinueButton = display.showMangaContinueButton,
@@ -210,6 +238,17 @@ class LibraryViewModel(
         val showCategoryTabs: Boolean,
         val showMangaCount: Boolean,
         val showMangaContinueButton: Boolean,
+    )
+
+    private data class CategoryShelfPreferences(
+        val hiddenCategoryIds: Set<Long> = emptySet(),
+        val showAllFavoritesTab: Boolean = false,
+        val globalSort: LibrarySort = LibrarySort.default,
+    )
+
+    private data class FilterStatus(
+        val hasActiveFilters: Boolean = false,
+        val quickFilters: QuickFilters = QuickFilters(),
     )
 
     private data class Library(
@@ -288,17 +327,39 @@ class LibraryViewModel(
     }
 
     private fun List<LibraryItem>.applyGrouping(
-        categories: List<Category>,
-        showSystemCategory: Boolean,
+        data: LibraryData,
     ): Map<Category, List</* LibraryItem */ Long>> {
         val groupCache = mutableMapOf</* Category */ Long, MutableList</* LibraryItem */ Long>>()
+        val allItemIds = map { it.id }
         forEach { item ->
             item.libraryManga.categories.forEach { categoryId ->
                 groupCache.getOrPut(categoryId) { mutableListOf() }.add(item.id)
             }
         }
-        return categories.filter { showSystemCategory || !it.isSystemCategory }
-            .associateWith { groupCache[it.id]?.toList().orEmpty() }
+        val grouped = linkedMapOf<Category, List<Long>>()
+        val allFavoritesCategory = Category(
+            id = Category.ALL_FAVORITES_ID,
+            name = "",
+            order = -2L,
+            flags = data.globalSort.flag,
+        )
+        if (data.showAllFavoritesTab) {
+            grouped[allFavoritesCategory] = allItemIds
+        }
+        data.categories
+            .filter { category ->
+                when {
+                    category.isSystemCategory -> data.showSystemCategory && !data.showAllFavoritesTab
+                    else -> category.id !in data.hiddenCategoryIds
+                }
+            }
+            .forEach { category ->
+                grouped[category] = groupCache[category.id]?.toList().orEmpty()
+            }
+        if (grouped.isEmpty()) {
+            grouped[allFavoritesCategory] = allItemIds
+        }
+        return grouped
     }
 
     private fun Map<Category, List</* LibraryItem */ Long>>.applySort(
@@ -620,6 +681,17 @@ class LibraryViewModel(
         return state.getItemsForCategoryId(state.activeCategory?.id).randomOrNull()
     }
 
+    fun toggleQuickFilter(filter: QuickFilter) {
+        val preference = when (filter) {
+            QuickFilter.DOWNLOADED -> libraryPreferences.filterDownloaded
+            QuickFilter.UNREAD -> libraryPreferences.filterUnread
+            QuickFilter.COMPLETED -> libraryPreferences.filterCompleted
+            QuickFilter.STARTED -> libraryPreferences.filterStarted
+        }
+        val current = preference.get()
+        preference.set(if (current == TriState.ENABLED_IS) TriState.DISABLED else TriState.ENABLED_IS)
+    }
+
     fun showSettingsDialog() {
         dialog.update { Dialog.SettingsSheet }
     }
@@ -724,7 +796,7 @@ class LibraryViewModel(
             val mangaList = selectedManga
 
             // Hide the default category because it has a different behavior than the ones from db.
-            val categories = state.value.displayedCategories.filter { it.id != 0L }
+            val categories = state.value.libraryData.categories.filterNot(Category::isSystemCategory)
 
             val mangaCategoryIds = mangaList.map { getCategoryIds(it) }
             val common = mangaCategoryIds.reduceOrNull { set1, set2 -> set1 intersect set2 }.orEmpty()
@@ -777,6 +849,21 @@ class LibraryViewModel(
         val filterIntervalCustom: TriState,
     )
 
+    enum class QuickFilter {
+        DOWNLOADED,
+        UNREAD,
+        COMPLETED,
+        STARTED,
+    }
+
+    @Immutable
+    data class QuickFilters(
+        val downloaded: Boolean = false,
+        val newChapters: Boolean = false,
+        val completed: Boolean = false,
+        val reading: Boolean = false,
+    )
+
     @Immutable
     data class LibraryData(
         val isInitialized: Boolean = false,
@@ -785,6 +872,9 @@ class LibraryViewModel(
         val favorites: List<LibraryItem> = emptyList(),
         val tracksMap: Map</* Manga */ Long, List<Track>> = emptyMap(),
         val loggedInTrackerIds: Set<Long> = emptySet(),
+        val hiddenCategoryIds: Set<Long> = emptySet(),
+        val showAllFavoritesTab: Boolean = false,
+        val globalSort: LibrarySort = LibrarySort.default,
     ) {
         val favoritesById by lazy { favorites.associateBy { it.id } }
     }
@@ -796,6 +886,7 @@ class LibraryViewModel(
         val searchQuery: String? = null,
         val selection: Set</* Manga */ Long> = setOf(),
         val hasActiveFilters: Boolean = false,
+        val quickFilters: QuickFilters = QuickFilters(),
         val showCategoryTabs: Boolean = false,
         val showMangaCount: Boolean = false,
         val showMangaContinueButton: Boolean = false,
@@ -836,11 +927,14 @@ class LibraryViewModel(
         fun getToolbarTitle(
             defaultTitle: String,
             defaultCategoryTitle: String,
+            allFavoritesTitle: String,
             page: Int,
         ): LibraryToolbarTitle {
             val category = displayedCategories.getOrNull(page) ?: return LibraryToolbarTitle(defaultTitle)
-            val categoryName = category.let {
-                if (it.isSystemCategory) defaultCategoryTitle else it.name
+            val categoryName = when {
+                category.isAllFavoritesCategory -> allFavoritesTitle
+                category.isSystemCategory -> defaultCategoryTitle
+                else -> category.name
             }
             val title = if (showCategoryTabs) defaultTitle else categoryName
             val count = when {

@@ -206,9 +206,9 @@ fun MangaActionRow(
     Row(modifier = modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp)) {
         MangaActionButton(
             title = if (favorite) {
-                stringResource(MR.strings.in_library)
+                stringResource(MR.strings.kotatsu_in_favorites)
             } else {
-                stringResource(MR.strings.add_to_library)
+                stringResource(MR.strings.kotatsu_add_to_favorites)
             },
             icon = if (favorite) MaterialSymbols.RoundedFilled.Favorite else MaterialSymbols.Rounded.Favorite,
             color = if (favorite) MaterialTheme.colorScheme.primary else defaultActionButtonColor,

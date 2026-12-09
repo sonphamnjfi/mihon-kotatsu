@@ -1130,4 +1130,23 @@
     <string name="kotatsu_download_range_no_match">No matching chapters found</string>
     <string name="kotatsu_download_range_matched">Selected %1$d chapters (%2$d to download)</string>
     <string name="kotatsu_download_queue_open_full">Open full queue</string>
+    <string name="kotatsu_manage_categories">Manage categories</string>
+    <string name="kotatsu_all_favorites_categories">All favorites</string>
+    <string name="kotatsu_category_all_tab">All</string>
+    <string name="kotatsu_category_items_count">%1$d items</string>
+    <string name="kotatsu_category_manage">Manage</string>
+    <string name="kotatsu_done">Done</string>
+    <string name="kotatsu_edit_list">Edit list</string>
+    <string name="kotatsu_create_list">Create list</string>
+    <string name="kotatsu_save">Save</string>
+    <string name="kotatsu_sort_by">Sort by</string>
+    <string name="kotatsu_sort_date_added">Added</string>
+    <string name="kotatsu_check_new_chapters">Check for new chapters</string>
+    <string name="kotatsu_show_on_bookshelf">Show on bookshelf</string>
+    <string name="kotatsu_filter_on_device">On device</string>
+    <string name="kotatsu_filter_new_chapters">New chapters</string>
+    <string name="kotatsu_filter_completed">Completed</string>
+    <string name="kotatsu_filter_reading">Reading</string>
+    <string name="kotatsu_add_to_favorites">Add to favorites</string>
+    <string name="kotatsu_in_favorites">In favorites</string>
 </resources>

@@ -28,6 +28,9 @@ import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.interactor.RenameCategory
 import tachiyomi.domain.category.interactor.ReorderCategory
 import tachiyomi.domain.category.model.Category
+import tachiyomi.domain.library.service.LibraryPreferences
+import tachiyomi.domain.manga.interactor.GetLibraryManga
+import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import kotlin.time.Duration.Companion.seconds
 
@@ -37,6 +40,8 @@ import kotlin.time.Duration.Companion.seconds
 class CategoryViewModel(
     @AppCoroutineScope private val appScope: CoroutineScope,
     private val getCategories: GetCategories,
+    private val getLibraryManga: GetLibraryManga,
+    private val libraryPreferences: LibraryPreferences,
     private val createCategoryWithName: CreateCategoryWithName,
     private val deleteCategory: DeleteCategory,
     private val reorderCategory: ReorderCategory,
@@ -48,16 +53,67 @@ class CategoryViewModel(
 
     private val dialog = MutableStateFlow<CategoryDialog?>(null)
 
+    private val categoryPrefsFlow = combine(
+        libraryPreferences.showAllFavoritesCategory.changes(),
+        libraryPreferences.hiddenCategories.changes(),
+        libraryPreferences.updateCategories.changes(),
+        libraryPreferences.updateCategoriesExclude.changes(),
+    ) { showAllFavoritesTab, hidden, included, excluded ->
+        CategoryPrefs(
+            showAllFavoritesTab = showAllFavoritesTab,
+            hidden = hidden,
+            included = included,
+            excluded = excluded,
+        )
+    }
+
     val state: StateFlow<CategoryScreenState> = combine(
         getCategories.subscribe(),
+        getLibraryManga.subscribe(),
+        categoryPrefsFlow,
         dialog,
-    ) { categories, dialog ->
+    ) { categories, libraryManga, prefs, dialog ->
+        val sortedLibrary = libraryManga.sortedByDescending { it.manga.favoriteAt?.toEpochMilliseconds() ?: 0L }
+        val mangaByCategory = mutableMapOf<Long, MutableList<Manga>>()
+        sortedLibrary.forEach { item ->
+            item.categories.forEach { categoryId ->
+                mangaByCategory.getOrPut(categoryId) { mutableListOf() }.add(item.manga)
+            }
+        }
+
+        val userCategories = categories.filterNot(Category::isSystemCategory)
+        val items = userCategories.map { category ->
+            val categoryManga = mangaByCategory[category.id].orEmpty()
+            CategoryListModel(
+                category = category,
+                mangaCount = categoryManga.size,
+                previewCovers = categoryManga.take(3),
+                checkNewChapters = libraryPreferences.isCategoryCheckNewChaptersEnabled(
+                    categoryId = category.id,
+                    included = prefs.included,
+                    excluded = prefs.excluded,
+                ),
+                showOnBookshelf = libraryPreferences.isCategoryVisibleOnShelf(
+                    categoryId = category.id,
+                    hidden = prefs.hidden,
+                ),
+            )
+        }
+
         CategoryScreenState.Success(
-            categories = categories.filterNot(Category::isSystemCategory),
+            allFavoritesCount = sortedLibrary.size,
+            allFavoritesCovers = sortedLibrary.take(3).map { it.manga },
+            showAllFavoritesTab = prefs.showAllFavoritesTab,
+            items = items,
             dialog = dialog,
         )
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), CategoryScreenState.Loading)
+
+    fun toggleShowAllFavoritesTab() {
+        val current = libraryPreferences.showAllFavoritesCategory.get()
+        libraryPreferences.showAllFavoritesCategory.set(!current)
+    }
 
     fun createCategory(name: String) {
         viewModelScope.launch {
@@ -103,7 +159,23 @@ class CategoryViewModel(
     fun dismissDialog() {
         dialog.update { null }
     }
+
+    private data class CategoryPrefs(
+        val showAllFavoritesTab: Boolean,
+        val hidden: Set<String>,
+        val included: Set<String>,
+        val excluded: Set<String>,
+    )
 }
+
+@Immutable
+data class CategoryListModel(
+    val category: Category,
+    val mangaCount: Int,
+    val previewCovers: List<Manga>,
+    val checkNewChapters: Boolean,
+    val showOnBookshelf: Boolean,
+)
 
 sealed interface CategoryDialog {
     data object Create : CategoryDialog
@@ -123,11 +195,14 @@ sealed interface CategoryScreenState {
 
     @Immutable
     data class Success(
-        val categories: List<Category>,
+        val allFavoritesCount: Int,
+        val allFavoritesCovers: List<Manga>,
+        val showAllFavoritesTab: Boolean,
+        val items: List<CategoryListModel>,
         val dialog: CategoryDialog? = null,
     ) : CategoryScreenState {
 
         val isEmpty: Boolean
-            get() = categories.isEmpty()
+            get() = items.isEmpty() && allFavoritesCount == 0
     }
 }

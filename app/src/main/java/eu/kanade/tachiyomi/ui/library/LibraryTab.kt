@@ -85,6 +85,7 @@ fun LibraryTab() {
             val title = state.getToolbarTitle(
                 defaultTitle = stringResource(MR.strings.kotatsu_nav_favorites),
                 defaultCategoryTitle = stringResource(MR.strings.label_default),
+                allFavoritesTitle = stringResource(MR.strings.kotatsu_category_all_tab),
                 page = state.coercedActiveCategoryIndex,
             )
             LibraryToolbar(
@@ -95,7 +96,13 @@ fun LibraryTab() {
                 onClickSelectAll = viewModel::selectAll,
                 onClickInvertSelection = viewModel::invertSelection,
                 onClickFilter = viewModel::showSettingsDialog,
-                onClickRefresh = { scope.launch { val _ = onClickRefresh(state.activeCategory) } },
+                onClickManageCategories = { navigator.push(CategoryRoute) },
+                onClickRefresh = {
+                    scope.launch {
+                        val targetCategory = state.activeCategory?.takeUnless { it.isAllFavoritesCategory }
+                        val _ = onClickRefresh(targetCategory)
+                    }
+                },
                 onClickGlobalUpdate = { scope.launch { val _ = onClickRefresh(null) } },
                 onClickOpenRandomManga = {
                     scope.launch {
@@ -137,7 +144,10 @@ fun LibraryTab() {
             state.isLoading -> {
                 LoadingScreen(Modifier.padding(contentPadding))
             }
-            state.searchQuery.isNullOrEmpty() && !state.hasActiveFilters && state.isLibraryEmpty -> {
+            state.searchQuery.isNullOrEmpty() &&
+                !state.hasActiveFilters &&
+                state.isLibraryEmpty &&
+                state.displayedCategories.none { !it.isSystemCategory && !it.isAllFavoritesCategory } -> {
                 val handler = LocalUriHandler.current
                 EmptyScreen(
                     stringRes = MR.strings.information_empty_library,
@@ -159,8 +169,10 @@ fun LibraryTab() {
                     contentPadding = contentPadding,
                     currentPage = state.coercedActiveCategoryIndex,
                     hasActiveFilters = state.hasActiveFilters,
+                    quickFilters = state.quickFilters,
                     showPageTabs = state.showCategoryTabs || !state.searchQuery.isNullOrEmpty(),
                     onChangeCurrentPage = viewModel::updateActiveCategoryIndex,
+                    onToggleQuickFilter = viewModel::toggleQuickFilter,
                     onClickManga = { navigator.push(MangaRoute(it)) },
                     onContinueReadingClicked = { it: LibraryManga ->
                         scope.launch {
@@ -205,6 +217,7 @@ fun LibraryTab() {
         is LibraryViewModel.Dialog.ChangeCategory -> {
             ChangeCategoryDialog(
                 initialSelection = dialog.initialSelection,
+                manga = dialog.manga.singleOrNull(),
                 onDismissRequest = onDismissRequest,
                 onEditCategories = {
                     viewModel.clearSelection()
