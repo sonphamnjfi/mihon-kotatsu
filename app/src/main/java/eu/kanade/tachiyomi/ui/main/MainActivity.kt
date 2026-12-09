@@ -73,11 +73,9 @@ import androidx.navigation3.runtime.result.rememberResultEventBus
 import androidx.navigation3.runtime.result.rememberResultEventBusNavEntryDecorator
 import dev.zacsweers.metro.Inject
 import eu.kanade.domain.base.BasePreferences
-import eu.kanade.domain.source.interactor.GetIncognitoState
 import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.components.AppStateBanners
 import eu.kanade.presentation.components.DownloadedOnlyBannerBackgroundColor
-import eu.kanade.presentation.components.IncognitoModeBannerBackgroundColor
 import eu.kanade.presentation.components.IndexingBannerBackgroundColor
 import eu.kanade.presentation.more.AppMigratingScreen
 import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoreDeepLinkEvent
@@ -94,7 +92,6 @@ import eu.kanade.tachiyomi.util.system.isNavigationBarNeedsScrim
 import eu.kanade.tachiyomi.util.system.updaterEnabled
 import eu.kanade.tachiyomi.util.view.setComposeContent
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -105,7 +102,6 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.app.di.AppGraph
 import mihon.app.di.appGraph
@@ -127,7 +123,6 @@ import mihon.core.navigation.OnboardingRoute
 import mihon.core.navigation.RestoreBackupRoute
 import mihon.core.navigation.SupportUsRoute
 import mihon.core.navigation.TrackInfoDialogRoute
-import mihon.core.navigation.WebViewRoute
 import mihon.core.navigation.appEntries
 import mihon.core.navigation.rememberNavigator
 import mihon.core.navigation.rememberOverlaySheetSceneStrategy
@@ -143,7 +138,6 @@ import soup.compose.material.motion.animation.rememberSlideDistance
 import tachiyomi.core.common.Constants
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.library.service.LibraryPreferences
-import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.release.interactor.GetApplicationRelease
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -173,10 +167,6 @@ class MainActivity : BaseActivity() {
     @Inject private lateinit var databaseRepository: DatabaseRepository
 
     private val isAppMigrating = MutableStateFlow(Migrator.isRunning)
-
-    @Inject private lateinit var getIncognitoState: GetIncognitoState
-
-    @Inject private lateinit var getManga: GetManga
 
     @Inject private lateinit var extensionManager: ExtensionManager
 
@@ -238,7 +228,6 @@ class MainActivity : BaseActivity() {
 
             val context = LocalContext.current
 
-            var incognito by remember { mutableStateOf(false) }
             val downloadOnly by preferences.downloadedOnly.collectAsState()
             val indexing by downloadCache.isInitializing.collectAsState()
 
@@ -246,7 +235,6 @@ class MainActivity : BaseActivity() {
             val statusBarBackgroundColor = when {
                 indexing -> IndexingBannerBackgroundColor
                 downloadOnly -> DownloadedOnlyBannerBackgroundColor
-                incognito -> IncognitoModeBannerBackgroundColor
                 else -> MaterialTheme.colorScheme.surface
             }
             LaunchedEffect(isSystemInDarkTheme, statusBarBackgroundColor) {
@@ -283,26 +271,11 @@ class MainActivity : BaseActivity() {
                     }
                 }
 
-                val currentRoute = navigator.current
-                LaunchedEffect(currentRoute) {
-                    val sourceId = when (currentRoute) {
-                        is BrowseSourceRoute -> currentRoute.sourceId
-                        is WebViewRoute -> currentRoute.sourceId
-                        is MangaRoute -> withContext(Dispatchers.IO) {
-                            getManga.await(currentRoute.mangaId)?.source
-                        }
-                        else -> null
-                    }
-                    getIncognitoState.subscribe(sourceId)
-                        .collectLatest { incognito = it }
-                }
-
                 val scaffoldInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal)
                 Scaffold(
                     topBar = {
                         AppStateBanners(
                             downloadedOnlyMode = downloadOnly,
-                            incognitoMode = incognito,
                             indexing = indexing,
                             modifier = Modifier.windowInsetsPadding(scaffoldInsets),
                         )

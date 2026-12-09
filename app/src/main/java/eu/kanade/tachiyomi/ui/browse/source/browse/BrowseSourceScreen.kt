@@ -20,8 +20,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -35,12 +37,14 @@ import eu.kanade.presentation.browse.MissingSourceScreen
 import eu.kanade.presentation.browse.components.BrowseSourceToolbar
 import eu.kanade.presentation.browse.components.RemoveMangaDialog
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
+import eu.kanade.presentation.download.QuickDownloadQueueSheet
 import eu.kanade.presentation.manga.DuplicateMangaDialog
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceViewModel.Listing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import mihon.core.navigation.CategoryRoute
+import mihon.core.navigation.DownloadQueueRoute
 import mihon.core.navigation.LocalAssistUrl
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
@@ -100,6 +104,7 @@ fun BrowseSourceScreen(
     val haptic = LocalHapticFeedback.current
     val uriHandler = LocalUriHandler.current
     val snackbarHostState = remember { SnackbarHostState() }
+    var showDownloadQueueSheet by remember { mutableStateOf(false) }
 
     val onHelpClick = { uriHandler.openUri(LocalSource.HELP_URL) }
     val onWebViewClick = f@{
@@ -131,6 +136,7 @@ fun BrowseSourceScreen(
                     displayMode = viewModel.displayMode,
                     onDisplayModeChange = { viewModel.displayMode = it },
                     navigateUp = navigateUp,
+                    onDownloadQueueClick = { showDownloadQueueSheet = true },
                     onWebViewClick = onWebViewClick,
                     onHelpClick = onHelpClick,
                     onSettingsClick = { navigator.push(SourcePreferencesRoute(sourceId)) },
@@ -283,6 +289,13 @@ fun BrowseSourceScreen(
             )
         }
         else -> {}
+    }
+
+    if (showDownloadQueueSheet) {
+        QuickDownloadQueueSheet(
+            onDismissRequest = { showDownloadQueueSheet = false },
+            onOpenFullQueue = { navigator.push(DownloadQueueRoute) },
+        )
     }
 
     ResultEffect<BrowseSearchEvent> {

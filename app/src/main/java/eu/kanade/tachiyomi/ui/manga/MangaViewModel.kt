@@ -36,7 +36,6 @@ import eu.kanade.domain.track.interactor.RefreshTracks
 import eu.kanade.domain.track.interactor.TrackChapter
 import eu.kanade.domain.track.model.AutoTrackState
 import eu.kanade.domain.track.service.TrackPreferences
-import eu.kanade.presentation.manga.DownloadAction
 import eu.kanade.presentation.manga.components.ChapterDownloadAction
 import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.data.cache.CoverCache
@@ -182,7 +181,7 @@ class MangaViewModel(
 
     var autoTrackState = trackPreferences.autoUpdateTrackOnMarkRead.get()
 
-    private val skipFiltered by readerPreferences.skipFiltered.asState(viewModelScope)
+    private val skipDupe by readerPreferences.skipDupe.asState(viewModelScope)
 
     val isUpdateIntervalEnabled =
         LibraryPreferences.MANGA_OUTSIDE_RELEASE_PERIOD in libraryPreferences.autoUpdateMangaRestrictions.get()
@@ -199,6 +198,7 @@ class MangaViewModel(
 
     private var previewLoadedChapterId: Long? = null
     private var previewPagesJob: Job? = null
+    private var previewNextChapterJob: Job? = null
 
     private val downloadStates = MutableStateFlow(emptyMap<Long, Download.State>())
 
@@ -365,8 +365,8 @@ class MangaViewModel(
 
     fun loadFirstChapterPreviewPages(force: Boolean = false) {
         val currentState = successState ?: return
-        val firstChapter = pickFirstChapter(currentState.chapters)
-        if (firstChapter == null) {
+        val orderedChapters = orderedPreviewChapters(currentState.chapters)
+        if (orderedChapters.isEmpty()) {
             previewPages.value = if (currentState.isRefreshingData) {
                 PreviewPagesState.Loading
             } else {
@@ -375,6 +375,7 @@ class MangaViewModel(
             return
         }
 
+        val firstChapter = orderedChapters.first()
         if (
             !force &&
             previewLoadedChapterId == firstChapter.id &&
@@ -391,22 +392,29 @@ class MangaViewModel(
         }
 
         previewPagesJob?.cancel()
+        previewNextChapterJob?.cancel()
         previewLoadedChapterId = firstChapter.id
         previewPages.value = PreviewPagesState.Loading
         previewPagesJob = viewModelScope.launch(Dispatchers.IO) {
             try {
-                val cachedPages = if (!force) chapterCache.getPageList(firstChapter) else null
-                val rawPages = cachedPages ?: httpSource.getPageList(firstChapter.toSChapter())
-                val pages = rawPages.mapIndexed { index, page ->
-                    Page(index, page.url, page.imageUrl)
+                var loadedSection: PreviewChapterPages? = null
+                var loadedIndex = -1
+                for (index in orderedChapters.indices) {
+                    val chapter = orderedChapters[index]
+                    val pages = fetchPreviewPages(chapter, httpSource, force = force)
+                    if (pages.isNotEmpty()) {
+                        loadedSection = PreviewChapterPages(chapter = chapter, pages = pages)
+                        loadedIndex = index
+                        break
+                    }
                 }
-                if (pages.isNotEmpty() && cachedPages == null) {
-                    chapterCache.putPageList(firstChapter, pages)
-                }
-                previewPages.value = if (pages.isEmpty()) {
+                previewPages.value = if (loadedSection == null) {
                     PreviewPagesState.Empty
                 } else {
-                    PreviewPagesState.Loaded(chapter = firstChapter, pages = pages)
+                    PreviewPagesState.Loaded(
+                        chapters = listOf(loadedSection),
+                        hasNextChapter = loadedIndex + 1 < orderedChapters.size,
+                    )
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -419,18 +427,106 @@ class MangaViewModel(
         }
     }
 
-    private fun pickFirstChapter(chapters: List<ChapterList.Item>): Chapter? {
-        val recognizedFirst = chapters
-            .filter { it.chapter.isRecognizedNumber }
-            .minWithOrNull(
-                compareBy<ChapterList.Item> { it.chapter.chapterNumber }
-                    .thenByDescending { it.chapter.sourceOrder },
-            )
-            ?.chapter
-        if (recognizedFirst != null) return recognizedFirst
+    fun loadNextPreviewChapter(forceRetry: Boolean = false) {
+        val currentState = successState ?: return
+        val loaded = previewPages.value as? PreviewPagesState.Loaded ?: return
+        if (!loaded.hasNextChapter || loaded.isLoadingNext) return
+        if (!forceRetry && loaded.nextChapterError != null) return
 
-        return chapters.maxByOrNull { it.chapter.sourceOrder }?.chapter
-            ?: chapters.lastOrNull()?.chapter
+        val httpSource = currentState.source as? HttpSource ?: return
+        val orderedChapters = orderedPreviewChapters(currentState.chapters)
+        val loadedIds = loaded.chapters.mapTo(HashSet()) { it.chapter.id }
+        val lastLoadedId = loaded.chapters.lastOrNull()?.chapter?.id
+        var startIndex = orderedChapters.indexOfFirst { it.id == lastLoadedId }
+            .let { idx -> if (idx >= 0) idx + 1 else 0 }
+        while (startIndex < orderedChapters.size && orderedChapters[startIndex].id in loadedIds) {
+            startIndex++
+        }
+
+        if (startIndex >= orderedChapters.size) {
+            previewPages.value = loaded.copy(hasNextChapter = false, isLoadingNext = false, nextChapterError = null)
+            return
+        }
+
+        previewNextChapterJob?.cancel()
+        previewPages.value = loaded.copy(isLoadingNext = true, nextChapterError = null)
+        previewNextChapterJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                var loadedSection: PreviewChapterPages? = null
+                var loadedIndex = -1
+                for (index in startIndex until orderedChapters.size) {
+                    val chapter = orderedChapters[index]
+                    val pages = fetchPreviewPages(chapter, httpSource, force = forceRetry)
+                    if (pages.isNotEmpty()) {
+                        loadedSection = PreviewChapterPages(chapter = chapter, pages = pages)
+                        loadedIndex = index
+                        break
+                    }
+                }
+
+                val latest = previewPages.value as? PreviewPagesState.Loaded ?: return@launch
+                previewPages.value = if (loadedSection == null) {
+                    latest.copy(
+                        hasNextChapter = false,
+                        isLoadingNext = false,
+                        nextChapterError = null,
+                    )
+                } else {
+                    latest.copy(
+                        chapters = latest.chapters + loadedSection,
+                        hasNextChapter = loadedIndex + 1 < orderedChapters.size,
+                        isLoadingNext = false,
+                        nextChapterError = null,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                val failedChapterName = orderedChapters.getOrNull(startIndex)?.name.orEmpty()
+                logcat(LogPriority.ERROR, e) { "Failed to load next preview chapter $failedChapterName" }
+                val latest = previewPages.value as? PreviewPagesState.Loaded ?: return@launch
+                previewPages.value = latest.copy(
+                    isLoadingNext = false,
+                    nextChapterError = with(context) { e.formattedMessage },
+                )
+            }
+        }
+    }
+
+    private suspend fun fetchPreviewPages(
+        chapter: Chapter,
+        httpSource: HttpSource,
+        force: Boolean,
+    ): List<Page> {
+        val cachedPages = if (!force) chapterCache.getPageList(chapter) else null
+        val rawPages = cachedPages ?: httpSource.getPageList(chapter.toSChapter())
+        val pages = rawPages.mapIndexed { index, page ->
+            Page(index, page.url, page.imageUrl)
+        }
+        if (pages.isNotEmpty() && cachedPages == null) {
+            chapterCache.putPageList(chapter, pages)
+        }
+        return pages
+    }
+
+    private fun orderedPreviewChapters(chapters: List<ChapterList.Item>): List<Chapter> {
+        if (chapters.isEmpty()) return emptyList()
+        val raw = chapters.map { it.chapter }
+        val sorted = if (raw.any { it.isRecognizedNumber }) {
+            raw.sortedWith(
+                compareBy<Chapter> { !it.isRecognizedNumber }
+                    .thenBy { if (it.isRecognizedNumber) it.chapterNumber else 0.0 }
+                    .thenByDescending { it.sourceOrder },
+            )
+        } else {
+            raw.sortedByDescending { it.sourceOrder }
+        }
+        if (!skipDupe) return sorted
+
+        val seenNumbers = HashSet<Double>()
+        return sorted.filter { chapter ->
+            !chapter.isRecognizedNumber || seenNumbers.add(chapter.chapterNumber)
+        }
     }
 
     private suspend fun fetchAllFromSource(
@@ -700,26 +796,6 @@ class MangaViewModel(
         return successState.chapters.getNextUnread(successState.manga, successState.downloadedOnly)
     }
 
-    private fun getUnreadChapters(): List<Chapter> {
-        val chapterItems = if (skipFiltered) filteredChapters.orEmpty() else allChapters.orEmpty()
-        return chapterItems
-            .filter { (chapter, dlStatus) -> !chapter.read && dlStatus == Download.State.NOT_DOWNLOADED }
-            .map { it.chapter }
-    }
-
-    private fun getUnreadChaptersSorted(): List<Chapter> {
-        val manga = successState?.manga ?: return emptyList()
-        val chaptersSorted = getUnreadChapters().sortedWith(getChapterSort(manga))
-        return if (manga.sortDescending()) chaptersSorted.reversed() else chaptersSorted
-    }
-
-    private fun getBookmarkedChapters(): List<Chapter> {
-        val chapterItems = if (skipFiltered) filteredChapters.orEmpty() else allChapters.orEmpty()
-        return chapterItems
-            .filter { (chapter, dlStatus) -> chapter.bookmark && dlStatus == Download.State.NOT_DOWNLOADED }
-            .map { it.chapter }
-    }
-
     private fun startDownload(
         chapters: List<Chapter>,
         startNow: Boolean,
@@ -777,17 +853,9 @@ class MangaViewModel(
         }
     }
 
-    fun runDownloadAction(action: DownloadAction) {
-        val chaptersToDownload = when (action) {
-            DownloadAction.NEXT_1_CHAPTER -> getUnreadChaptersSorted().take(1)
-            DownloadAction.NEXT_5_CHAPTERS -> getUnreadChaptersSorted().take(5)
-            DownloadAction.NEXT_10_CHAPTERS -> getUnreadChaptersSorted().take(10)
-            DownloadAction.NEXT_25_CHAPTERS -> getUnreadChaptersSorted().take(25)
-            DownloadAction.UNREAD_CHAPTERS -> getUnreadChapters()
-            DownloadAction.BOOKMARKED_CHAPTERS -> getBookmarkedChapters()
-        }
-        if (chaptersToDownload.isNotEmpty()) {
-            startDownload(chaptersToDownload, false)
+    fun enqueueChaptersDownload(chapters: List<Chapter>) {
+        if (chapters.isNotEmpty()) {
+            startDownload(chapters, false)
         }
     }
 
@@ -1102,6 +1170,7 @@ class MangaViewModel(
         data object RemoveFromLibrary : Dialog
         data object SettingsSheet : Dialog
         data object FullCover : Dialog
+        data object DownloadDialog : Dialog
     }
 
     fun dismissDialog() {
@@ -1118,6 +1187,10 @@ class MangaViewModel(
 
     fun showCoverDialog() {
         dialog.value = Dialog.FullCover
+    }
+
+    fun showDownloadDialog() {
+        dialog.value = Dialog.DownloadDialog
     }
 
     fun showMigrateDialog(duplicate: Manga) {
@@ -1239,6 +1312,12 @@ class MangaViewModel(
         }
     }
 
+    @Immutable
+    data class PreviewChapterPages(
+        val chapter: Chapter,
+        val pages: List<Page>,
+    )
+
     sealed interface PreviewPagesState {
         @Immutable
         data object Idle : PreviewPagesState
@@ -1248,9 +1327,13 @@ class MangaViewModel(
 
         @Immutable
         data class Loaded(
-            val chapter: Chapter,
-            val pages: List<Page>,
-        ) : PreviewPagesState
+            val chapters: List<PreviewChapterPages>,
+            val hasNextChapter: Boolean,
+            val isLoadingNext: Boolean = false,
+            val nextChapterError: String? = null,
+        ) : PreviewPagesState {
+            val totalPageCount: Int = chapters.sumOf { it.pages.size }
+        }
 
         @Immutable
         data object Empty : PreviewPagesState

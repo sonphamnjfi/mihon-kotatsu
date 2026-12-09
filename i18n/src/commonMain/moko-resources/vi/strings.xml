@@ -872,4 +872,13 @@
     <string name="kotatsu_preview_retry">Thử lại</string>
     <string name="kotatsu_search_local">Tìm kiếm cục bộ</string>
     <string name="kotatsu_search_global">Tìm kiếm toàn bộ</string>
+    <string name="kotatsu_download_all">Tải tất cả</string>
+    <string name="kotatsu_download_all_summary">%1$d chương (%2$d chương chưa tải)</string>
+    <string name="kotatsu_download_custom">Tải lẻ</string>
+    <string name="kotatsu_download_range_placeholder">VD: 1-10 hoặc 3,7</string>
+    <string name="kotatsu_download_range_helper">Nhập số chương hoặc khoảng cách nhau bằng dấu phẩy (VD: 1-10, 3,7)</string>
+    <string name="kotatsu_download_range_invalid">Định dạng không hợp lệ. Dùng số hoặc khoảng như 1-10 hoặc 3,7</string>
+    <string name="kotatsu_download_range_no_match">Không tìm thấy chương phù hợp</string>
+    <string name="kotatsu_download_range_matched">Đã chọn %1$d chương (%2$d chương sẽ tải)</string>
+    <string name="kotatsu_download_queue_open_full">Mở trang đầy đủ</string>
 </resources>

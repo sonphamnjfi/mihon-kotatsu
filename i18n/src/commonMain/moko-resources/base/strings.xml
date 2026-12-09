@@ -1121,4 +1121,13 @@
     <string name="kotatsu_preview_retry">Retry</string>
     <string name="kotatsu_search_local">Local search</string>
     <string name="kotatsu_search_global">Global search</string>
+    <string name="kotatsu_download_all">Download all</string>
+    <string name="kotatsu_download_all_summary">%1$d chapters (%2$d not downloaded)</string>
+    <string name="kotatsu_download_custom">Custom chapters</string>
+    <string name="kotatsu_download_range_placeholder">e.g. 1-10 or 3,7</string>
+    <string name="kotatsu_download_range_helper">Enter chapter numbers or ranges separated by commas (e.g. 1-10, 3,7)</string>
+    <string name="kotatsu_download_range_invalid">Invalid format. Use numbers or ranges like 1-10 or 3,7</string>
+    <string name="kotatsu_download_range_no_match">No matching chapters found</string>
+    <string name="kotatsu_download_range_matched">Selected %1$d chapters (%2$d to download)</string>
+    <string name="kotatsu_download_queue_open_full">Open full queue</string>
 </resources>

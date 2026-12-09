@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -64,6 +65,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -100,6 +102,7 @@ import eu.kanade.tachiyomi.source.getNameForMangaInfo
 import eu.kanade.tachiyomi.ui.manga.ChapterList
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import eu.kanade.tachiyomi.util.system.copyToClipboard
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.PlayArrow
@@ -128,6 +131,7 @@ fun MangaScreen(
     onChapterClicked: (Chapter) -> Unit,
     onPreviewPageClicked: (Chapter, Int) -> Unit,
     onLoadPreviewPages: (Boolean) -> Unit,
+    onLoadNextPreviewChapter: (Boolean) -> Unit,
     onDownloadChapter: ((List<ChapterList.Item>, ChapterDownloadAction) -> Unit)?,
     downloadProgressProvider: (chapterId: Long) -> Int,
     onAddToLibraryClicked: () -> Unit,
@@ -149,7 +153,8 @@ fun MangaScreen(
 
     // For top action menu
     onShareClicked: (() -> Unit)?,
-    onDownloadActionClicked: ((DownloadAction) -> Unit)?,
+    onDownloadClicked: (() -> Unit)?,
+    onDownloadQueueClicked: () -> Unit,
     onEditCategoryClicked: (() -> Unit)?,
     onEditFetchIntervalClicked: (() -> Unit)?,
     onMigrateClicked: (() -> Unit)?,
@@ -182,6 +187,7 @@ fun MangaScreen(
             onChapterClicked = onChapterClicked,
             onPreviewPageClicked = onPreviewPageClicked,
             onLoadPreviewPages = onLoadPreviewPages,
+            onLoadNextPreviewChapter = onLoadNextPreviewChapter,
             onDownloadChapter = onDownloadChapter,
             downloadProgressProvider = downloadProgressProvider,
             onAddToLibraryClicked = onAddToLibraryClicked,
@@ -197,7 +203,8 @@ fun MangaScreen(
             onAuthorSearch = onAuthorSearch,
             onCoverClicked = onCoverClicked,
             onShareClicked = onShareClicked,
-            onDownloadActionClicked = onDownloadActionClicked,
+            onDownloadClicked = onDownloadClicked,
+            onDownloadQueueClicked = onDownloadQueueClicked,
             onEditCategoryClicked = onEditCategoryClicked,
             onEditIntervalClicked = onEditFetchIntervalClicked,
             onMigrateClicked = onMigrateClicked,
@@ -219,6 +226,7 @@ fun MangaScreen(
             onChapterClicked = onChapterClicked,
             onPreviewPageClicked = onPreviewPageClicked,
             onLoadPreviewPages = onLoadPreviewPages,
+            onLoadNextPreviewChapter = onLoadNextPreviewChapter,
             onDownloadChapter = onDownloadChapter,
             downloadProgressProvider = downloadProgressProvider,
             onAddToLibraryClicked = onAddToLibraryClicked,
@@ -234,7 +242,8 @@ fun MangaScreen(
             onAuthorSearch = onAuthorSearch,
             onCoverClicked = onCoverClicked,
             onShareClicked = onShareClicked,
-            onDownloadActionClicked = onDownloadActionClicked,
+            onDownloadClicked = onDownloadClicked,
+            onDownloadQueueClicked = onDownloadQueueClicked,
             onEditCategoryClicked = onEditCategoryClicked,
             onEditIntervalClicked = onEditFetchIntervalClicked,
             onMigrateClicked = onMigrateClicked,
@@ -260,6 +269,7 @@ private fun MangaScreenSmallImpl(
     onChapterClicked: (Chapter) -> Unit,
     onPreviewPageClicked: (Chapter, Int) -> Unit,
     onLoadPreviewPages: (Boolean) -> Unit,
+    onLoadNextPreviewChapter: (Boolean) -> Unit,
     onDownloadChapter: ((List<ChapterList.Item>, ChapterDownloadAction) -> Unit)?,
     downloadProgressProvider: (chapterId: Long) -> Int,
     onAddToLibraryClicked: () -> Unit,
@@ -282,7 +292,8 @@ private fun MangaScreenSmallImpl(
 
     // For top action menu
     onShareClicked: (() -> Unit)?,
-    onDownloadActionClicked: ((DownloadAction) -> Unit)?,
+    onDownloadClicked: (() -> Unit)?,
+    onDownloadQueueClicked: () -> Unit,
     onEditCategoryClicked: (() -> Unit)?,
     onEditIntervalClicked: (() -> Unit)?,
     onMigrateClicked: (() -> Unit)?,
@@ -446,6 +457,7 @@ private fun MangaScreenSmallImpl(
                                     ),
                                     onPageClicked = onPreviewPageClicked,
                                     onRetry = { onLoadPreviewPages(true) },
+                                    onLoadNextChapter = onLoadNextPreviewChapter,
                                 )
                             }
                         }
@@ -524,7 +536,8 @@ private fun MangaScreenSmallImpl(
             navigateUp = navigateUp,
             onClickFilter = onFilterClicked,
             onClickShare = onShareClicked,
-            onClickDownload = onDownloadActionClicked,
+            onClickDownload = onDownloadClicked,
+            onClickDownloadQueue = onDownloadQueueClicked,
             onClickEditCategory = onEditCategoryClicked,
             onClickRefresh = onRefresh,
             onClickMigrate = onMigrateClicked,
@@ -584,6 +597,7 @@ fun MangaScreenLargeImpl(
     onChapterClicked: (Chapter) -> Unit,
     onPreviewPageClicked: (Chapter, Int) -> Unit,
     onLoadPreviewPages: (Boolean) -> Unit,
+    onLoadNextPreviewChapter: (Boolean) -> Unit,
     onDownloadChapter: ((List<ChapterList.Item>, ChapterDownloadAction) -> Unit)?,
     downloadProgressProvider: (chapterId: Long) -> Int,
     onAddToLibraryClicked: () -> Unit,
@@ -606,7 +620,8 @@ fun MangaScreenLargeImpl(
 
     // For top action menu
     onShareClicked: (() -> Unit)?,
-    onDownloadActionClicked: ((DownloadAction) -> Unit)?,
+    onDownloadClicked: (() -> Unit)?,
+    onDownloadQueueClicked: () -> Unit,
     onEditCategoryClicked: (() -> Unit)?,
     onEditIntervalClicked: (() -> Unit)?,
     onMigrateClicked: (() -> Unit)?,
@@ -658,7 +673,8 @@ fun MangaScreenLargeImpl(
                 navigateUp = navigateUp,
                 onClickFilter = onFilterButtonClicked,
                 onClickShare = onShareClicked,
-                onClickDownload = onDownloadActionClicked,
+                onClickDownload = onDownloadClicked,
+                onClickDownloadQueue = onDownloadQueueClicked,
                 onClickEditCategory = onEditCategoryClicked,
                 onClickRefresh = onRefresh,
                 onClickMigrate = onMigrateClicked,
@@ -828,6 +844,7 @@ fun MangaScreenLargeImpl(
                                         ),
                                         onPageClicked = onPreviewPageClicked,
                                         onRetry = { onLoadPreviewPages(true) },
+                                        onLoadNextChapter = onLoadNextPreviewChapter,
                                     )
                                 }
                             }
@@ -846,7 +863,7 @@ private fun MangaChaptersAndImagesTabs(
     previewPagesState: MangaViewModel.PreviewPagesState,
 ) {
     val scope = rememberCoroutineScope()
-    val imageCount = (previewPagesState as? MangaViewModel.PreviewPagesState.Loaded)?.pages?.size
+    val imageCount = (previewPagesState as? MangaViewModel.PreviewPagesState.Loaded)?.totalPageCount
 
     PrimaryTabRow(
         selectedTabIndex = pagerState.currentPage,
@@ -884,6 +901,7 @@ private fun ChapterPreviewPagesGrid(
     contentPadding: PaddingValues,
     onPageClicked: (Chapter, Int) -> Unit,
     onRetry: () -> Unit,
+    onLoadNextChapter: (Boolean) -> Unit,
 ) {
     when (previewPagesState) {
         MangaViewModel.PreviewPagesState.Idle,
@@ -941,71 +959,146 @@ private fun ChapterPreviewPagesGrid(
             }
         }
         is MangaViewModel.PreviewPagesState.Loaded -> {
-            val chapter = previewPagesState.chapter
+            val gridState = rememberLazyGridState()
+
+            LaunchedEffect(
+                gridState,
+                previewPagesState.hasNextChapter,
+                previewPagesState.isLoadingNext,
+                previewPagesState.nextChapterError,
+                previewPagesState.chapters.size,
+            ) {
+                if (
+                    !previewPagesState.hasNextChapter ||
+                    previewPagesState.isLoadingNext ||
+                    previewPagesState.nextChapterError != null
+                ) {
+                    return@LaunchedEffect
+                }
+
+                snapshotFlow {
+                    val layoutInfo = gridState.layoutInfo
+                    val totalItems = layoutInfo.totalItemsCount
+                    val lastVisibleIndex = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                    val atBottomThreshold = totalItems > 0 && lastVisibleIndex >= totalItems - 6
+                    val movedOrShortContent =
+                        gridState.firstVisibleItemIndex > 0 ||
+                            gridState.firstVisibleItemScrollOffset > 0 ||
+                            !gridState.canScrollForward
+                    atBottomThreshold && movedOrShortContent
+                }.first { it }
+                onLoadNextChapter(false)
+            }
+
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
+                state = gridState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = contentPadding,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (chapter.name.isNotBlank()) {
-                    item(
-                        key = "preview-header-${chapter.id}",
-                        span = { GridItemSpan(maxLineSpan) },
-                    ) {
-                        Text(
-                            text = chapter.name,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-                        )
+                previewPagesState.chapters.forEach { chapterSection ->
+                    val chapter = chapterSection.chapter
+                    if (chapter.name.isNotBlank()) {
+                        item(
+                            key = "preview-header-${chapter.id}",
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) {
+                            Text(
+                                text = chapter.name,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+
+                    items(
+                        items = chapterSection.pages,
+                        key = { "${chapter.id}-${it.index}" },
+                    ) { page ->
+                        val shape = RoundedCornerShape(8.dp)
+                        Surface(
+                            shape = shape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(2f / 3f)
+                                .clip(shape)
+                                .clickable { onPageClicked(chapter, page.index) },
+                        ) {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                AsyncImage(
+                                    model = ChapterPreviewPage(
+                                        sourceId = sourceId,
+                                        chapterId = chapter.id,
+                                        pageIndex = page.index,
+                                        pageUrl = page.url,
+                                        imageUrl = page.imageUrl,
+                                    ),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = Color.Black.copy(alpha = 0.65f),
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(6.dp),
+                                ) {
+                                    Text(
+                                        text = "${page.index + 1}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
-                items(
-                    items = previewPagesState.pages,
-                    key = { "${chapter.id}-${it.index}" },
-                ) { page ->
-                    val shape = RoundedCornerShape(8.dp)
-                    Surface(
-                        shape = shape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(2f / 3f)
-                            .clip(shape)
-                            .clickable { onPageClicked(chapter, page.index) },
+                if (previewPagesState.isLoadingNext) {
+                    item(
+                        key = "preview-loading-next",
+                        span = { GridItemSpan(maxLineSpan) },
                     ) {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            AsyncImage(
-                                model = ChapterPreviewPage(
-                                    sourceId = sourceId,
-                                    chapterId = chapter.id,
-                                    pageIndex = page.index,
-                                    pageUrl = page.url,
-                                    imageUrl = page.imageUrl,
-                                ),
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 16.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator()
+                        }
+                    }
+                } else if (previewPagesState.nextChapterError != null) {
+                    item(
+                        key = "preview-error-next",
+                        span = { GridItemSpan(maxLineSpan) },
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 12.dp, horizontal = 16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = previewPagesState.nextChapterError.ifBlank {
+                                    stringResource(MR.strings.kotatsu_preview_pages_error)
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
                             )
-
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = Color.Black.copy(alpha = 0.65f),
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(6.dp),
-                            ) {
-                                Text(
-                                    text = "${page.index + 1}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                )
+                            OutlinedButton(onClick = { onLoadNextChapter(true) }) {
+                                Text(text = stringResource(MR.strings.kotatsu_preview_retry))
                             }
                         }
                     }

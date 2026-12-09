@@ -22,12 +22,14 @@ import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.domain.manga.model.toSManga
 import eu.kanade.presentation.browse.components.RemoveMangaDialog
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
+import eu.kanade.presentation.download.QuickDownloadQueueSheet
 import eu.kanade.presentation.manga.ChapterSettingsDialog
 import eu.kanade.presentation.manga.DuplicateMangaDialog
 import eu.kanade.presentation.manga.EditCoverAction
 import eu.kanade.presentation.manga.MangaScreen
 import eu.kanade.presentation.manga.components.DeleteChaptersDialog
 import eu.kanade.presentation.manga.components.MangaCoverDialog
+import eu.kanade.presentation.manga.components.MangaDownloadDialog
 import eu.kanade.presentation.manga.components.ScanlatorFilterDialog
 import eu.kanade.presentation.manga.components.SetIntervalDialog
 import eu.kanade.presentation.more.settings.screen.SettingsTrackingScreen
@@ -48,6 +50,7 @@ import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.core.navigation.BrowseSourceRoute
 import mihon.core.navigation.CategoryRoute
+import mihon.core.navigation.DownloadQueueRoute
 import mihon.core.navigation.GlobalSearchRoute
 import mihon.core.navigation.HomeRoute
 import mihon.core.navigation.LocalAssistUrl
@@ -91,6 +94,7 @@ fun MangaScreen(
 
     val successState = state as MangaViewModel.State.Success
     val isHttpSource = remember { successState.source is HttpSource }
+    var showDownloadQueueSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(successState.manga, viewModel.source) {
         if (isHttpSource) {
@@ -114,6 +118,7 @@ fun MangaScreen(
         onChapterClicked = { openChapter(context, it) },
         onPreviewPageClicked = { chapter, pageIndex -> openChapter(context, chapter, pageIndex) },
         onLoadPreviewPages = viewModel::loadFirstChapterPreviewPages,
+        onLoadNextPreviewChapter = viewModel::loadNextPreviewChapter,
         onDownloadChapter = viewModel::runChapterDownloadActions.takeIf { !successState.source.isLocalOrStub() },
         downloadProgressProvider = viewModel::getDownloadProgress,
         onAddToLibraryClicked = {
@@ -171,7 +176,8 @@ fun MangaScreen(
         },
         onCoverClicked = viewModel::showCoverDialog,
         onShareClicked = { shareManga(context, viewModel.manga, viewModel.source) }.takeIf { isHttpSource },
-        onDownloadActionClicked = viewModel::runDownloadAction.takeIf { !successState.source.isLocalOrStub() },
+        onDownloadClicked = viewModel::showDownloadDialog.takeIf { !successState.source.isLocalOrStub() },
+        onDownloadQueueClicked = { showDownloadQueueSheet = true },
         onEditCategoryClicked = viewModel::showChangeCategoryDialog.takeIf { successState.manga.favorite },
         onEditFetchIntervalClicked = viewModel::showSetFetchIntervalDialog.takeIf {
             successState.manga.favorite
@@ -293,6 +299,20 @@ fun MangaScreen(
                     .takeIf { viewModel.isUpdateIntervalEnabled },
             )
         }
+        MangaViewModel.Dialog.DownloadDialog -> {
+            MangaDownloadDialog(
+                chapters = successState.chapters,
+                onDismissRequest = onDismissRequest,
+                onDownloadChapters = viewModel::enqueueChaptersDownload,
+            )
+        }
+    }
+
+    if (showDownloadQueueSheet) {
+        QuickDownloadQueueSheet(
+            onDismissRequest = { showDownloadQueueSheet = false },
+            onOpenFullQueue = { navigator.push(DownloadQueueRoute) },
+        )
     }
 
     if (showScanlatorsDialog) {
