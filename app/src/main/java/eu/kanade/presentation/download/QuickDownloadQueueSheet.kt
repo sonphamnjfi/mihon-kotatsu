@@ -129,6 +129,7 @@ fun QuickDownloadQueueSheet(
                     Pill(
                         text = "${queue.size}",
                         modifier = Modifier.padding(start = 8.dp),
+                        style = MaterialTheme.typography.labelMedium,
                     )
                 }
                 Box(modifier = Modifier.weight(1f))
