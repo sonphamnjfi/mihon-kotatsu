@@ -34,6 +34,7 @@ import eu.kanade.presentation.manga.components.ScanlatorFilterDialog
 import eu.kanade.presentation.manga.components.SetIntervalDialog
 import eu.kanade.presentation.more.settings.screen.SettingsTrackingScreen
 import eu.kanade.presentation.more.settings.screen.openSettings
+import eu.kanade.tachiyomi.network.DomainRewriter
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.isLocalOrStub
 import eu.kanade.tachiyomi.source.online.HttpSource
@@ -335,7 +336,7 @@ private fun getMangaUrl(manga_: Manga?, source_: Source?): String? {
     val source = source_ as? HttpSource ?: return null
 
     return try {
-        source.getMangaUrl(manga.toSManga())
+        DomainRewriter.rewriteUrl(source.getMangaUrl(manga.toSManga()))
     } catch (e: Exception) {
         null
     }

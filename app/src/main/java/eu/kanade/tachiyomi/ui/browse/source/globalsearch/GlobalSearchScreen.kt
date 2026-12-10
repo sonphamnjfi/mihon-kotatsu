@@ -60,6 +60,7 @@ fun GlobalSearchScreen(
             onChangeSearchQuery = viewModel::updateSearchQuery,
             onSearch = { viewModel.search() },
             getManga = { viewModel.getManga(it) },
+            isDownloaded = { viewModel.isDownloaded(it) },
             onChangeSearchFilter = viewModel::setSourceFilter,
             onToggleResults = viewModel::toggleFilterResults,
             onClickSource = {

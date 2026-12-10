@@ -900,4 +900,11 @@
     <string name="kotatsu_filter_reading">Đang đọc</string>
     <string name="kotatsu_add_to_favorites">Thêm vào mục yêu thích</string>
     <string name="kotatsu_in_favorites">Đã yêu thích</string>
+    <string name="kotatsu_save_default_filter">Lưu mặc định</string>
+    <string name="kotatsu_update_default_filter">Cập nhật mặc định</string>
+    <string name="kotatsu_clear_default_filter">Xóa mặc định</string>
+    <string name="kotatsu_default_filter_saved">Đã lưu bộ lọc mặc định</string>
+    <string name="kotatsu_default_filter_cleared">Đã xóa bộ lọc mặc định</string>
+    <string name="kotatsu_default_filter_active_query">Từ khóa đang lọc: %1$s</string>
+    <string name="kotatsu_default_filter_query_only_hint">Nguồn này không có bộ lọc mở rộng. Lưu mặc định sẽ ghi nhớ từ khóa tìm kiếm hiện tại.</string>
 </resources>

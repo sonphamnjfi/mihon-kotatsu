@@ -72,6 +72,14 @@
         {
           "packageName": "eu.kanade.tachiyomi.extension.vi.truyenhentai18",
           "label": "Truyen Hentai 18+"
+        },
+        {
+          "packageName": "eu.kanade.tachiyomi.extension.all.cosplaytele",
+          "label": "CosplayTele"
+        },
+        {
+          "packageName": "eu.kanade.tachiyomi.extension.en.manhwa18",
+          "label": "Manhwa18"
         }
       ]
     },

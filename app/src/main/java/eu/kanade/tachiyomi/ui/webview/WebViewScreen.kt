@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.presentation.webview.WebViewScreenContent
+import eu.kanade.tachiyomi.network.DomainRewriter
 import eu.kanade.tachiyomi.util.system.WebViewUtil
 import eu.kanade.tachiyomi.util.system.toast
 import mihon.core.navigation.LocalAssistUrl
@@ -44,8 +45,8 @@ fun WebViewScreen(
     WebViewScreenContent(
         onNavigateUp = onNavigateUp,
         initialTitle = route.initialTitle,
-        url = route.url,
-        headers = headers.orEmpty(),
+        url = DomainRewriter.rewriteUrl(route.url),
+        headers = DomainRewriter.rewriteHeaders(headers.orEmpty()),
         defaultUserAgentProvider = viewModel::defaultUserAgentProvider,
         onUrlChange = setAssistUrl,
         onShare = { viewModel.shareWebpage(context, it) },

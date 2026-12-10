@@ -25,7 +25,9 @@ import eu.kanade.domain.manga.interactor.UpdateManga
 import eu.kanade.domain.source.interactor.GetIncognitoState
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.track.interactor.AddTracks
+import eu.kanade.presentation.browse.components.BrowseMangaItem
 import eu.kanade.tachiyomi.data.cache.CoverCache
+import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.util.removeCovers
@@ -35,10 +37,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -69,9 +73,10 @@ class BrowseSourceViewModel(
     @Assisted private val isGenre: Boolean,
     @AppCoroutineScope private val appScope: CoroutineScope,
     private val sourceManager: SourceManager,
-    sourcePreferences: SourcePreferences,
+    private val sourcePreferences: SourcePreferences,
     private val libraryPreferences: LibraryPreferences,
     private val coverCache: CoverCache,
+    private val downloadCache: DownloadCache,
     private val getRemoteManga: GetRemoteManga,
     private val getDuplicateLibraryManga: GetDuplicateLibraryManga,
     private val getCategories: GetCategories,
@@ -101,15 +106,26 @@ class BrowseSourceViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             val source = sourceManager.getOrStub(sourceId)
             val defaultFilters = source.getFilterList()
+            val savedDefault = SourceDefaultFilterCodec.decode(
+                sourcePreferences.defaultFilter(sourceId).get(),
+            )
 
             state.update {
-                var listing = it.listing
+                val rawListing = it.listing
+                var listing = rawListing
                 if (listing == Listing.Latest && !source.supportsLatest) {
                     listing = Listing.Popular
                 }
 
+                val isDefaultEntry = rawListing == Listing.Latest ||
+                    (rawListing == Listing.Popular && !source.supportsLatest)
+
                 var query: String? = null
-                if (listing is Listing.Search) {
+                if (isDefaultEntry && savedDefault != null) {
+                    SourceDefaultFilterCodec.applyTo(savedDefault, defaultFilters)
+                    query = savedDefault.query
+                    listing = Listing.Search(query = query, filters = defaultFilters)
+                } else if (listing is Listing.Search) {
                     val searchQuery = listing.query
                     if (isGenre && !searchQuery.isNullOrBlank()) {
                         listing = buildGenreSearch(searchQuery, defaultFilters)
@@ -125,6 +141,7 @@ class BrowseSourceViewModel(
                     listing = listing,
                     filters = defaultFilters,
                     toolbarQuery = query,
+                    hasDefaultFilter = savedDefault != null,
                 )
             }
 
@@ -147,11 +164,23 @@ class BrowseSourceViewModel(
                 getRemoteManga(sourceId, listing.query ?: "", listing.filters)
             }.flow.map { pagingData ->
                 pagingData.map { manga ->
-                    getManga.subscribe(manga.url, manga.source)
-                        .map { it ?: manga }
-                        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), manga)
+                    combine(
+                        getManga.subscribe(manga.url, manga.source).map { it ?: manga },
+                        downloadCache.changes,
+                    ) { localManga, _ ->
+                        BrowseMangaItem(
+                            manga = localManga,
+                            isDownloaded = downloadCache.getDownloadCount(localManga) > 0,
+                        )
+                    }
+                        .flowOn(Dispatchers.IO)
+                        .stateIn(
+                            viewModelScope,
+                            SharingStarted.WhileSubscribed(5.seconds),
+                            BrowseMangaItem(manga = manga, isDownloaded = false),
+                        )
                 }
-                    .filter { !hideInLibraryItems || !it.value.favorite }
+                    .filter { !hideInLibraryItems || !it.value.manga.favorite }
             }
                 .cachedIn(viewModelScope)
         }
@@ -180,6 +209,37 @@ class BrowseSourceViewModel(
         state.update {
             it.copy(
                 filters = filters,
+            )
+        }
+    }
+
+    fun saveDefaultFilter() {
+        val currentState = state.value
+        currentState.source ?: return
+        val query = currentState.toolbarQuery?.takeIf { it.isNotBlank() }
+        val filters = currentState.filters
+        sourcePreferences.defaultFilter(sourceId).set(
+            SourceDefaultFilterCodec.encode(query, filters),
+        )
+        state.update {
+            it.copy(
+                hasDefaultFilter = true,
+                toolbarQuery = query,
+                listing = Listing.Search(query = query, filters = filters),
+            )
+        }
+    }
+
+    fun clearDefaultFilter() {
+        val source = source ?: return
+        sourcePreferences.defaultFilter(sourceId).delete()
+        val freshFilters = source.getFilterList()
+        state.update {
+            it.copy(
+                hasDefaultFilter = false,
+                filters = freshFilters,
+                toolbarQuery = null,
+                listing = if (source.supportsLatest) Listing.Latest else Listing.Popular,
             )
         }
     }
@@ -387,6 +447,7 @@ class BrowseSourceViewModel(
         val filters: FilterList = FilterList(),
         val toolbarQuery: String? = null,
         val dialog: Dialog? = null,
+        val hasDefaultFilter: Boolean = false,
     ) {
         val isUserQuery get() = listing is Listing.Search && !listing.query.isNullOrEmpty()
     }

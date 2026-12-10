@@ -1149,4 +1149,11 @@
     <string name="kotatsu_filter_reading">Reading</string>
     <string name="kotatsu_add_to_favorites">Add to favorites</string>
     <string name="kotatsu_in_favorites">In favorites</string>
+    <string name="kotatsu_save_default_filter">Save as default</string>
+    <string name="kotatsu_update_default_filter">Update default</string>
+    <string name="kotatsu_clear_default_filter">Clear default</string>
+    <string name="kotatsu_default_filter_saved">Default filter saved</string>
+    <string name="kotatsu_default_filter_cleared">Default filter cleared</string>
+    <string name="kotatsu_default_filter_active_query">Active query: %1$s</string>
+    <string name="kotatsu_default_filter_query_only_hint">This source has no extra filters. Saving default will remember the current search query.</string>
 </resources>

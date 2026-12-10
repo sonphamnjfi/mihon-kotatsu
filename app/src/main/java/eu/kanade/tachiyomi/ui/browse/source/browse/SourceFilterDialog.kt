@@ -5,20 +5,26 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Save
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.CheckboxItem
@@ -38,36 +44,110 @@ fun SourceFilterDialog(
     onReset: () -> Unit,
     onFilter: () -> Unit,
     onUpdate: (FilterList) -> Unit,
+    hasDefaultFilter: Boolean = false,
+    currentQuery: String? = null,
+    onSaveDefault: (() -> Unit)? = null,
+    onClearDefault: (() -> Unit)? = null,
 ) {
     val updateFilters = { onUpdate(filters) }
 
     AdaptiveSheet(onDismissRequest = onDismissRequest) {
         LazyColumn {
             stickyHeader {
-                Row(
-                    modifier = Modifier
-                        .background(MaterialTheme.colorScheme.background)
-                        .padding(8.dp),
+                Column(
+                    modifier = Modifier.background(MaterialTheme.colorScheme.background),
                 ) {
-                    TextButton(onClick = onReset) {
+                    Row(
+                        modifier = Modifier.padding(8.dp),
+                    ) {
+                        TextButton(onClick = onReset) {
+                            Text(
+                                text = stringResource(MR.strings.action_reset),
+                                style = LocalTextStyle.current.copy(
+                                    color = MaterialTheme.colorScheme.primary,
+                                ),
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.weight(1f))
+
+                        Button(onClick = {
+                            onFilter()
+                            onDismissRequest()
+                        }) {
+                            Text(stringResource(MR.strings.action_filter))
+                        }
+                    }
+
+                    if (onSaveDefault != null) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    onSaveDefault()
+                                    onDismissRequest()
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = MaterialSymbols.Rounded.Save,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(
+                                        if (hasDefaultFilter) {
+                                            MR.strings.kotatsu_update_default_filter
+                                        } else {
+                                            MR.strings.kotatsu_save_default_filter
+                                        },
+                                    ),
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.weight(1f))
+
+                            if (hasDefaultFilter && onClearDefault != null) {
+                                TextButton(
+                                    onClick = {
+                                        onClearDefault()
+                                        onDismissRequest()
+                                    },
+                                ) {
+                                    Text(
+                                        text = stringResource(MR.strings.kotatsu_clear_default_filter),
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    val activeQuery = currentQuery?.takeIf { it.isNotBlank() }
+                    if (activeQuery != null && onSaveDefault != null) {
                         Text(
-                            text = stringResource(MR.strings.action_reset),
-                            style = LocalTextStyle.current.copy(
-                                color = MaterialTheme.colorScheme.primary,
-                            ),
+                            text = stringResource(MR.strings.kotatsu_default_filter_active_query, activeQuery),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                         )
                     }
 
-                    Spacer(modifier = Modifier.weight(1f))
-
-                    Button(onClick = {
-                        onFilter()
-                        onDismissRequest()
-                    }) {
-                        Text(stringResource(MR.strings.action_filter))
-                    }
+                    HorizontalDivider()
                 }
-                HorizontalDivider()
+            }
+
+            if (filters.isEmpty() && onSaveDefault != null) {
+                item {
+                    Text(
+                        text = stringResource(MR.strings.kotatsu_default_filter_query_only_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
             }
 
             items(filters) {

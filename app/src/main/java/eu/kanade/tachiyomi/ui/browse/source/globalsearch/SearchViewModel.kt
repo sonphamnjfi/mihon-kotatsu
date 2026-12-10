@@ -6,6 +6,7 @@ import androidx.compose.runtime.produceState
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.Source
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +37,7 @@ abstract class SearchViewModel(
     private val networkToLocalManga: NetworkToLocalManga,
     private val getManga: GetManga,
     private val preferences: SourcePreferences,
+    private val downloadCache: DownloadCache,
 ) : ViewModel() {
 
     val state: StateFlow<State>
@@ -83,6 +85,17 @@ abstract class SearchViewModel(
                 .collectLatest { manga ->
                     value = manga
                 }
+        }
+    }
+
+    @Composable
+    fun isDownloaded(manga: Manga): androidx.compose.runtime.State<Boolean> {
+        return produceState(initialValue = false, manga.id, manga.title, manga.source) {
+            downloadCache.changes.collectLatest {
+                value = withContext(Dispatchers.IO) {
+                    downloadCache.getDownloadCount(manga) > 0
+                }
+            }
         }
     }
 

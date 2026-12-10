@@ -1,0 +1,44 @@
+package eu.kanade.tachiyomi.network
+
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
+object DomainRewriter {
+
+    private val HOST_OVERRIDES = mapOf(
+        "hentaivnx.com" to "hentaivnx1.com",
+        "www.hentaivnx.com" to "hentaivnx1.com",
+    )
+
+    fun rewriteHost(host: String): String? {
+        return HOST_OVERRIDES[host.lowercase()]
+    }
+
+    fun rewriteHttpUrl(url: HttpUrl): HttpUrl {
+        val targetHost = rewriteHost(url.host) ?: return url
+        return url.newBuilder()
+            .host(targetHost)
+            .build()
+    }
+
+    fun rewriteUrl(url: String): String {
+        val parsed = url.toHttpUrlOrNull() ?: return url
+        val rewritten = rewriteHttpUrl(parsed)
+        return if (rewritten == parsed) url else rewritten.toString()
+    }
+
+    fun rewriteHeaders(headers: Map<String, String>): Map<String, String> {
+        if (headers.isEmpty()) return headers
+        var changed = false
+        val updated = LinkedHashMap<String, String>(headers.size)
+        for ((key, value) in headers) {
+            val newValue = if (key.equals("Referer", ignoreCase = true) || key.equals("Origin", ignoreCase = true)) {
+                rewriteUrl(value).also { if (it != value) changed = true }
+            } else {
+                value
+            }
+            updated[key] = newValue
+        }
+        return if (changed) updated else headers
+    }
+}

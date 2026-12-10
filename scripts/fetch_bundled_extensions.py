@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Download and validate the 19 bundled extension APKs into app/src/main/assets/bundled_extensions."""
+"""Download and validate bundled extension APKs into app/src/main/assets/bundled_extensions."""
 
 import json
 import pathlib

@@ -27,6 +27,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 fun GlobalSearchCardRow(
     titles: List<Manga>,
     getManga: @Composable (Manga) -> State<Manga>,
+    isDownloaded: @Composable (Manga) -> State<Boolean>,
     onClick: (Manga) -> Unit,
     onLongClick: (Manga) -> Unit,
 ) {
@@ -41,10 +42,12 @@ fun GlobalSearchCardRow(
     ) {
         items(titles) {
             val title by getManga(it)
+            val downloaded by isDownloaded(title)
             MangaItem(
                 title = title.title,
                 cover = title.asMangaCover(),
                 isFavorite = title.favorite,
+                isDownloaded = downloaded,
                 onClick = { onClick(title) },
                 onLongClick = { onLongClick(title) },
             )
@@ -57,6 +60,7 @@ private fun MangaItem(
     title: String,
     cover: MangaCover,
     isFavorite: Boolean,
+    isDownloaded: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
@@ -67,8 +71,9 @@ private fun MangaItem(
             coverData = cover,
             coverBadgeStart = {
                 InLibraryBadge(enabled = isFavorite)
+                DownloadedBrowseBadge(enabled = isDownloaded)
             },
-            coverAlpha = if (isFavorite) CommonMangaItemDefaults.BrowseFavoriteCoverAlpha else 1f,
+            coverAlpha = if (isFavorite || isDownloaded) CommonMangaItemDefaults.BrowseFavoriteCoverAlpha else 1f,
             onClick = onClick,
             onLongClick = onLongClick,
         )

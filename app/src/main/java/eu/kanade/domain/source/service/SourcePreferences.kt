@@ -17,7 +17,7 @@ import tachiyomi.domain.library.model.LibraryDisplayMode
 @Inject
 @SingleIn(AppScope::class)
 class SourcePreferences(
-    preferenceStore: PreferenceStore,
+    private val preferenceStore: PreferenceStore,
 ) {
 
     val sourceDisplayMode: Preference<LibraryDisplayMode> = preferenceStore.getObjectFromString(
@@ -77,6 +77,11 @@ class SourcePreferences(
         false,
     )
 
+    val seededBundledExtensionFiles: Preference<Set<String>> = preferenceStore.getStringSet(
+        Preference.appStateKey("bundled_extensions_seeded_files_v1"),
+        emptySet(),
+    )
+
     val extensionUpdatesCount: Preference<Int> = preferenceStore.getInt("ext_updates_count", 0)
 
     val trustedExtensions: Preference<Set<String>> = preferenceStore.getStringSet(
@@ -110,5 +115,10 @@ class SourcePreferences(
     val migrationHideWithoutUpdates: Preference<Boolean> = preferenceStore.getBoolean(
         "migration_hide_without_updates",
         false,
+    )
+
+    fun defaultFilter(sourceId: Long): Preference<String> = preferenceStore.getString(
+        "source_default_filter_$sourceId",
+        "",
     )
 }

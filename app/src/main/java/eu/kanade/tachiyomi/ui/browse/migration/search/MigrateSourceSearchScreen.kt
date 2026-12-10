@@ -18,6 +18,7 @@ import androidx.navigation3.runtime.result.LocalResultEventBus
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.presentation.browse.BrowseSourceContent
 import eu.kanade.presentation.components.SearchToolbar
+import eu.kanade.tachiyomi.network.DomainRewriter
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceViewModel
 import eu.kanade.tachiyomi.ui.browse.source.browse.SourceFilterDialog
@@ -110,7 +111,7 @@ fun MigrateSourceSearchScreen(
                 val httpSource = source as? HttpSource ?: return@BrowseSourceContent
                 navigator.push(
                     WebViewRoute(
-                        url = httpSource.getHomeUrl(),
+                        url = DomainRewriter.rewriteUrl(httpSource.getHomeUrl()),
                         initialTitle = httpSource.name,
                         sourceId = httpSource.id,
                     ),

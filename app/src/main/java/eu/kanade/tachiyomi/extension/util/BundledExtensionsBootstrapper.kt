@@ -27,14 +27,40 @@ class BundledExtensionsBootstrapper(
 ) {
 
     suspend fun bootstrapIfNeeded() {
-        if (preferences.bundledExtensionsSeeded.get()) {
+        val wasSeededBefore = preferences.bundledExtensionsSeeded.get()
+        var previouslySeeded = preferences.seededBundledExtensionFiles.get()
+        if (previouslySeeded.isEmpty() && wasSeededBefore) {
+            previouslySeeded = LEGACY_V1_BUNDLED_FILES
+            preferences.seededBundledExtensionFiles.set(previouslySeeded)
+        }
+
+        val assetFiles = try {
+            context.assets.list(BUNDLED_ASSET_DIR)
+                .orEmpty()
+                .filter { it.endsWith(EXT_SUFFIX) }
+        } catch (e: Exception) {
+            logcat(LogPriority.ERROR, e) { "Failed to list bundled extension assets" }
             return
         }
 
-        seedDefaultStores()
-        ensureBundledLanguagesEnabled()
-        val copiedAll = copyBundledExtensions()
-        if (copiedAll) {
+        if (!wasSeededBefore) {
+            seedDefaultStores()
+            ensureBundledLanguagesEnabled()
+        }
+
+        val pendingFiles = assetFiles.filter { it !in previouslySeeded }
+        if (pendingFiles.isEmpty()) {
+            if (!wasSeededBefore) {
+                preferences.bundledExtensionsSeeded.set(true)
+            }
+            return
+        }
+
+        val copyResult = copyBundledExtensions(pendingFiles)
+        if (copyResult.seededFiles.isNotEmpty()) {
+            preferences.seededBundledExtensionFiles.getAndSet { it + copyResult.seededFiles }
+        }
+        if (copyResult.allCopied && !wasSeededBefore) {
             preferences.bundledExtensionsSeeded.set(true)
         }
     }
@@ -64,22 +90,14 @@ class BundledExtensionsBootstrapper(
         }
     }
 
-    private fun copyBundledExtensions(): Boolean {
-        val assetFiles = try {
-            context.assets.list(BUNDLED_ASSET_DIR)
-                .orEmpty()
-                .filter { it.endsWith(EXT_SUFFIX) }
-        } catch (e: Exception) {
-            logcat(LogPriority.ERROR, e) { "Failed to list bundled extension assets" }
-            return false
-        }
-
+    private fun copyBundledExtensions(assetFiles: List<String>): CopyResult {
         if (assetFiles.isEmpty()) {
-            return true
+            return CopyResult(allCopied = true, seededFiles = emptySet())
         }
 
         val extsDir = File(context.filesDir, "exts").apply { mkdirs() }
         var allCopied = true
+        val seededFiles = mutableSetOf<String>()
 
         assetFiles.forEach { fileName ->
             val target = File(extsDir, fileName)
@@ -87,6 +105,7 @@ class BundledExtensionsBootstrapper(
                 if (target.canWrite()) {
                     target.setReadOnly()
                 }
+                seededFiles.add(fileName)
                 return@forEach
             }
 
@@ -104,6 +123,7 @@ class BundledExtensionsBootstrapper(
                 if (!staged.renameTo(target)) {
                     throw IllegalStateException("Unable to move ${staged.name} to ${target.name}")
                 }
+                seededFiles.add(fileName)
             } catch (e: Exception) {
                 allCopied = false
                 logcat(LogPriority.ERROR, e) { "Failed to unpack bundled extension $fileName" }
@@ -114,14 +134,41 @@ class BundledExtensionsBootstrapper(
             }
         }
 
-        return allCopied
+        return CopyResult(allCopied = allCopied, seededFiles = seededFiles)
     }
+
+    private data class CopyResult(
+        val allCopied: Boolean,
+        val seededFiles: Set<String>,
+    )
 
     companion object {
         private const val BUNDLED_ASSET_DIR = "bundled_extensions"
         private const val EXT_SUFFIX = ".ext"
 
         private val BUNDLED_LANGUAGES = setOf("all", "en", "vi", "pt-BR")
+
+        internal val LEGACY_V1_BUNDLED_FILES = setOf(
+            "eu.kanade.tachiyomi.extension.vi.damconuong.ext",
+            "eu.kanade.tachiyomi.extension.vi.lxhentai.ext",
+            "eu.kanade.tachiyomi.extension.vi.hentaicube.ext",
+            "eu.kanade.tachiyomi.extension.vi.hentaivnreal.ext",
+            "eu.kanade.tachiyomi.extension.vi.nhattruyen.ext",
+            "eu.kanade.tachiyomi.extension.en.omegascans.ext",
+            "eu.kanade.tachiyomi.extension.vi.mehentai.ext",
+            "eu.kanade.tachiyomi.extension.vi.sayhentai.ext",
+            "eu.kanade.tachiyomi.extension.vi.vihentai.ext",
+            "eu.kanade.tachiyomi.extension.all.misskon.ext",
+            "eu.kanade.tachiyomi.extension.all.fourkhd.ext",
+            "eu.kanade.tachiyomi.extension.en.hentai4free.ext",
+            "eu.kanade.tachiyomi.extension.pt.mundohentai.ext",
+            "eu.kanade.tachiyomi.extension.vi.goctruyentranhvui.ext",
+            "eu.kanade.tachiyomi.extension.vi.hentaivnx.ext",
+            "eu.kanade.tachiyomi.extension.vi.hv2tcomics.ext",
+            "eu.kanade.tachiyomi.extension.vi.truyenhentai18.ext",
+            "eu.kanade.tachiyomi.extension.all.nhentai.ext",
+            "eu.kanade.tachiyomi.extension.all.hitomi.ext",
+        )
 
         private val DEFAULT_STORES = listOf(
             ExtensionStore(

@@ -39,6 +39,7 @@ import eu.kanade.presentation.browse.components.RemoveMangaDialog
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.download.QuickDownloadQueueSheet
 import eu.kanade.presentation.manga.DuplicateMangaDialog
+import eu.kanade.tachiyomi.network.DomainRewriter
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceViewModel.Listing
 import kotlinx.coroutines.Dispatchers
@@ -105,13 +106,15 @@ fun BrowseSourceScreen(
     val uriHandler = LocalUriHandler.current
     val snackbarHostState = remember { SnackbarHostState() }
     var showDownloadQueueSheet by remember { mutableStateOf(false) }
+    val defaultFilterSavedMessage = stringResource(MR.strings.kotatsu_default_filter_saved)
+    val defaultFilterClearedMessage = stringResource(MR.strings.kotatsu_default_filter_cleared)
 
     val onHelpClick = { uriHandler.openUri(LocalSource.HELP_URL) }
     val onWebViewClick = f@{
         val httpSource = source as? HttpSource ?: return@f
         navigator.push(
             WebViewRoute(
-                url = httpSource.getHomeUrl(),
+                url = DomainRewriter.rewriteUrl(httpSource.getHomeUrl()),
                 initialTitle = httpSource.name,
                 sourceId = httpSource.id,
             ),
@@ -119,7 +122,7 @@ fun BrowseSourceScreen(
     }
 
     LaunchedEffect(source) {
-        setAssistUrl((source as? HttpSource)?.getHomeUrl())
+        setAssistUrl((source as? HttpSource)?.getHomeUrl()?.let(DomainRewriter::rewriteUrl))
     }
 
     Scaffold(
@@ -187,7 +190,7 @@ fun BrowseSourceScreen(
                             Text(text = stringResource(MR.strings.popular))
                         },
                     )
-                    if (state.filters.isNotEmpty()) {
+                    if (state.filters.isNotEmpty() || state.hasDefaultFilter || !state.toolbarQuery.isNullOrBlank()) {
                         FilterChip(
                             selected = state.listing is Listing.Search,
                             onClick = viewModel::openFilterSheet,
@@ -247,6 +250,20 @@ fun BrowseSourceScreen(
                 onReset = viewModel::resetFilters,
                 onFilter = { viewModel.search(filters = state.filters) },
                 onUpdate = viewModel::setFilters,
+                hasDefaultFilter = state.hasDefaultFilter,
+                currentQuery = state.toolbarQuery,
+                onSaveDefault = {
+                    viewModel.saveDefaultFilter()
+                    scope.launch {
+                        snackbarHostState.showSnackbar(defaultFilterSavedMessage)
+                    }
+                },
+                onClearDefault = {
+                    viewModel.clearDefaultFilter()
+                    scope.launch {
+                        snackbarHostState.showSnackbar(defaultFilterClearedMessage)
+                    }
+                },
             )
         }
         is BrowseSourceViewModel.Dialog.AddDuplicateManga -> {

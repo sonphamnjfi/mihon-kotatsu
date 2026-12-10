@@ -45,6 +45,7 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.WarningBanner
 import eu.kanade.tachiyomi.BuildConfig
+import eu.kanade.tachiyomi.network.DomainRewriter
 import eu.kanade.tachiyomi.util.system.getHtml
 import eu.kanade.tachiyomi.util.system.setDefaultSettings
 import eu.kanade.tachiyomi.util.system.setUserAgent
@@ -149,6 +150,12 @@ fun WebViewScreenContent(
 
                 // Ignore intents urls
                 if (url.startsWith("intent://")) return true
+
+                val rewrittenUrl = DomainRewriter.rewriteUrl(url)
+                if (rewrittenUrl != url && request.isForMainFrame) {
+                    view?.loadUrl(rewrittenUrl, headers)
+                    return true
+                }
 
                 // Only send source headers to the source itself
                 if (request.url.host != headersHost) return false
