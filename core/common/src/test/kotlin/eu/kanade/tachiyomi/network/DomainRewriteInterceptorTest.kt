@@ -18,6 +18,10 @@ class DomainRewriteInterceptorTest {
 
     @Test
     fun `rewrites hentaivnx_com and www_hentaivnx_com urls case-insensitively`() {
+        DomainRewriter.rewriteUrl("https://hentaivnx.com") shouldBe
+            "https://hentaivnx1.com"
+        DomainRewriter.rewriteUrl("https://hentaivnx.com/") shouldBe
+            "https://hentaivnx1.com/"
         DomainRewriter.rewriteUrl("https://hentaivnx.com/truyen-hentai/abc") shouldBe
             "https://hentaivnx1.com/truyen-hentai/abc"
         DomainRewriter.rewriteUrl("https://www.hentaivnx.com/?page=2") shouldBe

@@ -24,7 +24,17 @@ object DomainRewriter {
     fun rewriteUrl(url: String): String {
         val parsed = url.toHttpUrlOrNull() ?: return url
         val rewritten = rewriteHttpUrl(parsed)
-        return if (rewritten == parsed) url else rewritten.toString()
+        if (rewritten == parsed) return url
+        val result = rewritten.toString()
+        val hasNoTrailingSlash = !url.endsWith("/") &&
+            parsed.encodedPath == "/" &&
+            parsed.encodedQuery == null &&
+            parsed.encodedFragment == null
+        return if (hasNoTrailingSlash && result.endsWith("/")) {
+            result.dropLast(1)
+        } else {
+            result
+        }
     }
 
     fun rewriteHeaders(headers: Map<String, String>): Map<String, String> {
