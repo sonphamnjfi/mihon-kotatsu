@@ -71,14 +71,17 @@ class DownloadProviderTest {
     }
 
     @Test
-    fun `resolves author directory name with fallback to artist or NA`() {
+    fun `resolves artist directory name with fallback to NA only`() {
         val provider = provider(disallowNonAscii = false)
 
-        provider.getAuthorDirName("Author Name", "Artist Name") shouldBe "Author Name"
+        provider.getAuthorDirName("Group Name", "Artist Name") shouldBe "Artist Name"
+        provider.getAuthorDirName("Artist Name", "Artist Name") shouldBe "Artist Name"
         provider.getAuthorDirName("  ", "Artist Name") shouldBe "Artist Name"
+        provider.getAuthorDirName("Group Name", null) shouldBe "NA"
+        provider.getAuthorDirName("Group Name", "  ") shouldBe "NA"
         provider.getAuthorDirName(null, null) shouldBe "NA"
         provider.getAuthorDirName("", "   ") shouldBe "NA"
-        provider.getAuthorDirName("...", null) shouldBe "NA"
+        provider.getAuthorDirName("Group Name", "...") shouldBe "NA"
     }
 
     @Test

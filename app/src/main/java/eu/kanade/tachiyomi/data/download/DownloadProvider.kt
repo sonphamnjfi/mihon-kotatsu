@@ -74,11 +74,14 @@ class DownloadProvider(
     }
 
     /**
-     * Returns the sanitized author folder name for author-grouped sources, falling back to [UNKNOWN_AUTHOR_DIR_NAME].
+     * Returns the sanitized artist folder name for Hitomi/NHentai downloads,
+     * falling back to [UNKNOWN_AUTHOR_DIR_NAME] when no artist is present.
      */
-    fun getAuthorDirName(author: String?, artist: String?): String {
-        val raw = author?.trim('.', ' ')?.takeIf { it.isNotEmpty() }
-            ?: artist?.trim('.', ' ')?.takeIf { it.isNotEmpty() }
+    fun getAuthorDirName(
+        @Suppress("UNUSED_PARAMETER") author: String?,
+        artist: String?,
+    ): String {
+        val raw = artist?.trim('.', ' ')?.takeIf { it.isNotEmpty() }
             ?: UNKNOWN_AUTHOR_DIR_NAME
         return DiskUtil.buildValidFilename(
             raw,
