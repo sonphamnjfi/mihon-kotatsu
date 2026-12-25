@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.extension.util
 
 import android.content.Context
+import androidx.core.content.pm.PackageInfoCompat
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
@@ -26,7 +27,9 @@ class BundledExtensionsBootstrapper(
     private val extensionStoreRepository: ExtensionStoreRepository,
 ) {
 
-    suspend fun bootstrapIfNeeded() {
+    suspend fun bootstrapIfNeeded() = bootstrapIfNeeded(::inspectArchive)
+
+    internal suspend fun bootstrapIfNeeded(inspectArchive: (File) -> ArchiveMetadata?) {
         val wasSeededBefore = preferences.bundledExtensionsSeeded.get()
         var previouslySeeded = preferences.seededBundledExtensionFiles.get()
         if (previouslySeeded.isEmpty() && wasSeededBefore) {
@@ -48,15 +51,23 @@ class BundledExtensionsBootstrapper(
             ensureBundledLanguagesEnabled()
         }
 
-        val pendingFiles = assetFiles.filter { it !in previouslySeeded }
-        if (pendingFiles.isEmpty()) {
+        val extsDir = File(context.filesDir, "exts").apply { mkdirs() }
+        val newFiles = assetFiles.filter { it !in previouslySeeded }
+        val existingInstalledFiles = assetFiles.filter {
+            it in previouslySeeded && File(extsDir, it).exists()
+        }
+
+        if (newFiles.isEmpty() && existingInstalledFiles.isEmpty()) {
             if (!wasSeededBefore) {
                 preferences.bundledExtensionsSeeded.set(true)
             }
             return
         }
 
-        val copyResult = copyBundledExtensions(pendingFiles)
+        val copyResult = copyBundledExtensions(extsDir, newFiles, inspectArchive)
+        if (existingInstalledFiles.isNotEmpty()) {
+            upgradeInstalledExtensions(extsDir, existingInstalledFiles, inspectArchive)
+        }
         if (copyResult.seededFiles.isNotEmpty()) {
             preferences.seededBundledExtensionFiles.getAndSet { it + copyResult.seededFiles }
         }
@@ -90,18 +101,22 @@ class BundledExtensionsBootstrapper(
         }
     }
 
-    private fun copyBundledExtensions(assetFiles: List<String>): CopyResult {
+    private fun copyBundledExtensions(
+        extsDir: File,
+        assetFiles: List<String>,
+        inspectArchive: (File) -> ArchiveMetadata?,
+    ): CopyResult {
         if (assetFiles.isEmpty()) {
             return CopyResult(allCopied = true, seededFiles = emptySet())
         }
 
-        val extsDir = File(context.filesDir, "exts").apply { mkdirs() }
         var allCopied = true
         val seededFiles = mutableSetOf<String>()
 
         assetFiles.forEach { fileName ->
             val target = File(extsDir, fileName)
             if (target.exists()) {
+                tryUpgradeSingleExtension(extsDir, fileName, target, inspectArchive)
                 if (target.canWrite()) {
                     target.setReadOnly()
                 }
@@ -111,14 +126,7 @@ class BundledExtensionsBootstrapper(
 
             val staged = File(extsDir, "$fileName.part")
             try {
-                if (staged.exists()) {
-                    staged.delete()
-                }
-                context.assets.open("$BUNDLED_ASSET_DIR/$fileName").use { input ->
-                    staged.outputStream().use { output ->
-                        input.copyTo(output)
-                    }
-                }
+                unpackAssetToFile(fileName, staged)
                 staged.setReadOnly()
                 if (!staged.renameTo(target)) {
                     throw IllegalStateException("Unable to move ${staged.name} to ${target.name}")
@@ -136,6 +144,109 @@ class BundledExtensionsBootstrapper(
 
         return CopyResult(allCopied = allCopied, seededFiles = seededFiles)
     }
+
+    private fun upgradeInstalledExtensions(
+        extsDir: File,
+        assetFiles: List<String>,
+        inspectArchive: (File) -> ArchiveMetadata?,
+    ) {
+        assetFiles.forEach { fileName ->
+            val target = File(extsDir, fileName)
+            if (!target.exists()) return@forEach
+            tryUpgradeSingleExtension(extsDir, fileName, target, inspectArchive)
+            if (target.canWrite()) {
+                target.setReadOnly()
+            }
+        }
+    }
+
+    private fun tryUpgradeSingleExtension(
+        extsDir: File,
+        fileName: String,
+        target: File,
+        inspectArchive: (File) -> ArchiveMetadata?,
+    ) {
+        val staged = File(extsDir, "$fileName.part")
+        try {
+            unpackAssetToFile(fileName, staged)
+            val installed = inspectArchive(target)
+            val bundled = inspectArchive(staged)
+            if (shouldUpgrade(installed, bundled)) {
+                staged.setReadOnly()
+                replaceTargetAtomically(staged, target)
+                logcat(LogPriority.INFO) {
+                    "Upgraded bundled extension $fileName from v${installed?.versionCode} to v${bundled?.versionCode}"
+                }
+            }
+        } catch (e: Exception) {
+            logcat(LogPriority.ERROR, e) { "Failed to check or upgrade bundled extension $fileName" }
+        } finally {
+            if (staged.exists()) {
+                staged.delete()
+            }
+        }
+    }
+
+    private fun shouldUpgrade(installed: ArchiveMetadata?, bundled: ArchiveMetadata?): Boolean {
+        if (installed == null || bundled == null) return false
+        if (bundled.versionCode <= installed.versionCode) return false
+        if (installed.signatures.isEmpty() || bundled.signatures.isEmpty()) return false
+        return bundled.signatures.containsAll(installed.signatures)
+    }
+
+    private fun unpackAssetToFile(fileName: String, staged: File) {
+        if (staged.exists()) {
+            staged.delete()
+        }
+        context.assets.open("$BUNDLED_ASSET_DIR/$fileName").use { input ->
+            staged.outputStream().use { output ->
+                input.copyTo(output)
+            }
+        }
+    }
+
+    private fun replaceTargetAtomically(staged: File, target: File) {
+        if (staged.renameTo(target)) return
+
+        val backup = File(target.parentFile, "${target.name}.bak")
+        if (backup.exists()) {
+            backup.setWritable(true)
+            backup.delete()
+        }
+        target.setWritable(true)
+        if (!target.renameTo(backup)) {
+            target.setReadOnly()
+            throw IllegalStateException("Unable to back up ${target.name} for upgrade")
+        }
+        if (!staged.renameTo(target)) {
+            backup.renameTo(target)
+            if (target.canWrite()) {
+                target.setReadOnly()
+            }
+            throw IllegalStateException("Unable to replace ${target.name} with ${staged.name}")
+        }
+        if (backup.exists()) {
+            backup.setWritable(true)
+            backup.delete()
+        }
+    }
+
+    private fun inspectArchive(file: File): ArchiveMetadata? {
+        return try {
+            val pkgInfo = ExtensionLoader.getArchivePackageInfo(context, file) ?: return null
+            val versionCode = PackageInfoCompat.getLongVersionCode(pkgInfo)
+            val signatures = ExtensionLoader.getSignatures(pkgInfo).orEmpty()
+            ArchiveMetadata(versionCode = versionCode, signatures = signatures)
+        } catch (e: Exception) {
+            logcat(LogPriority.WARN, e) { "Failed to inspect extension archive ${file.name}" }
+            null
+        }
+    }
+
+    internal data class ArchiveMetadata(
+        val versionCode: Long,
+        val signatures: List<String>,
+    )
 
     private data class CopyResult(
         val allCopied: Boolean,

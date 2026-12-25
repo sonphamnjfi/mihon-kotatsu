@@ -423,8 +423,9 @@ androidComponents {
         variant.buildConfigField("String", "COMMIT_SHA", latestCommitSha.map { "\"$it\"" })
         variant.buildConfigField("String", "BUILD_TIME", buildTime.map { "\"$it\"" })
 
-        if (isUnstableBuild) {
-            variant.outputs.forEach { output ->
+        variant.outputs.forEach { output ->
+            output.versionCode.set(latestCommitCount.map { 39 + (it.toIntOrNull() ?: 0) })
+            if (isUnstableBuild) {
                 val versionName = output.versionName.get()
                 output.versionName.set(latestCommitCount.map { "$versionName-$it" })
             }

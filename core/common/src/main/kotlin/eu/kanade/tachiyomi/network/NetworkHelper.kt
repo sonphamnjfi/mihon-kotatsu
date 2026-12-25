@@ -1,11 +1,14 @@
 package eu.kanade.tachiyomi.network
 
 import android.content.Context
+import android.content.pm.PackageInfo
+import android.os.Build
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
 import eu.kanade.tachiyomi.network.interceptor.DomainRewriteInterceptor
+import eu.kanade.tachiyomi.network.interceptor.LxMangaViewerInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UncaughtExceptionInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UserAgentInterceptor
 import kotlinx.coroutines.CoroutineScope
@@ -41,6 +44,7 @@ class NetworkHelper(
             )
             .addInterceptor(UncaughtExceptionInterceptor())
             .addInterceptor(DomainRewriteInterceptor())
+            .addInterceptor(LxMangaViewerInterceptor(::shouldShimLxMangaViewer))
             .addInterceptor(UserAgentInterceptor(::defaultUserAgentProvider))
 
         if (preferences.verboseLogging.get()) {
@@ -86,5 +90,70 @@ class NetworkHelper(
     @Suppress("UNUSED")
     val cloudflareClient: OkHttpClient get() = client
 
+    @Volatile
+    private var cachedLxShimState: LxShimCache? = null
+
     fun defaultUserAgentProvider() = preferences.defaultUserAgent.get().trim()
+
+    private fun shouldShimLxMangaViewer(): Boolean {
+        val activeApk = resolveActiveLxMangaApk() ?: return true
+        val lastModified = activeApk.lastModified()
+        val length = activeApk.length()
+        val cached = cachedLxShimState
+        if (cached != null &&
+            cached.path == activeApk.absolutePath &&
+            cached.lastModified == lastModified &&
+            cached.length == length
+        ) {
+            return cached.shouldShim
+        }
+        val shouldShim = !LxMangaViewerCompat.hasNativeV262Support(activeApk)
+        cachedLxShimState = LxShimCache(
+            path = activeApk.absolutePath,
+            lastModified = lastModified,
+            length = length,
+            shouldShim = shouldShim,
+        )
+        return shouldShim
+    }
+
+    private fun resolveActiveLxMangaApk(): File? {
+        val privateFile = File(context.filesDir, "exts/$LXMANGA_PKG.ext").takeIf { it.isFile }
+        val sharedInfo = try {
+            context.packageManager.getPackageInfo(LXMANGA_PKG, 0)
+        } catch (_: Throwable) {
+            null
+        }
+        val sharedFile = sharedInfo?.applicationInfo?.sourceDir?.let(::File)?.takeIf { it.isFile }
+        if (privateFile == null) return sharedFile
+        if (sharedFile == null || sharedInfo == null) return privateFile
+
+        val privateInfo = try {
+            context.packageManager.getPackageArchiveInfo(privateFile.absolutePath, 0)
+        } catch (_: Throwable) {
+            null
+        } ?: return sharedFile
+
+        return if (versionCodeOf(sharedInfo) >= versionCodeOf(privateInfo)) sharedFile else privateFile
+    }
+
+    private fun versionCodeOf(info: PackageInfo): Long {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            info.versionCode.toLong()
+        }
+    }
+
+    private data class LxShimCache(
+        val path: String,
+        val lastModified: Long,
+        val length: Long,
+        val shouldShim: Boolean,
+    )
+
+    companion object {
+        private const val LXMANGA_PKG = "eu.kanade.tachiyomi.extension.vi.lxhentai"
+    }
 }

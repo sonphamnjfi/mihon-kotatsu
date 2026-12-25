@@ -55,8 +55,36 @@ jobs:
       - name: Fetch bundled extensions
         run: python3 scripts/fetch_bundled_extensions.py
 
+      - name: Decode signing keystore
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "$SIGNING_KEY" ]; then
+            printf '%s' "$SIGNING_KEY" | base64 -d > "${{ runner.temp }}/release.keystore"
+            keytool -list -keystore "${{ runner.temp }}/release.keystore" -storepass "$KEY_STORE_PASSWORD"
+            echo "MIHON_GITHUB_RELEASE=true" >> "$GITHUB_ENV"
+            echo "storeFile=${{ runner.temp }}/release.keystore" >> "$GITHUB_ENV"
+          elif [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            echo "::error::SIGNING_KEY secret is missing on main push"
+            exit 1
+          else
+            echo "SIGNING_KEY secret not set; falling back to default debug keystore"
+          fi
+
       - name: Build app
         run: ./gradlew assembleRelease -Pdist=foss -Penable-updater=false
+        env:
+          storePassword: ${{ secrets.KEY_STORE_PASSWORD }}
+          keyAlias: ${{ secrets.ALIAS }}
+          keyPassword: ${{ secrets.KEY_PASSWORD }}
+
+      - name: Verify APK signature
+        run: |
+          set -euo pipefail
+          keytool -printcert -jarfile app/build/outputs/apk/release/app-universal-release.apk
+          keytool -printcert -jarfile app/build/outputs/apk/release/app-arm64-v8a-release.apk
 
       - name: Upload universal APK
         uses: actions/upload-artifact@v4
